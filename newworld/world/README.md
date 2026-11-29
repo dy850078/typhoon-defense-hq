@@ -11,6 +11,7 @@
 | `40-town.js` | 小屋、樹、石頭、示範用的角色和怪 |
 | `50-standard-character.js` | 標準人物：換裝、職業服裝、表情、動作混合、釋放記憶體 |
 | `55-lobby.js` | 前院兩層小樓的外觀、總部大廳（室內）的格局和家具；家具併成幾塊一起畫 |
+| `56-sky.js` | 天色（`makeSky`：120 分鐘一輪，照伺服器時間；天空球、太陽月亮、星星、遠方的霧、晚上的路燈光暈 `nightGlow`）和看夕陽的小山丘（`makeHill`：山丘高度 `h(x,z)` 接進 `FY`、長椅、西邊的小村子和海、兩人同坐的光點）；測試用 `HQ_NEWWORLD.sky(0~1)` 固定時間、`skyInfo()`、`hill()` |
 | `57-mermaid.js` | 黑潮人魚的模型（`buildMermaid`，照 ZS 的設定圖建的；臉和音符的小圖由 `newworld/assets/src/build_mermaid.py` 產生，放在 `public/nw-art/`） |
 | `58-combat.js` | 練習場的戰鬥畫面：怪、血條、傷害數字、招式特效、使魔、夢魘機甲、操偶師的線（`makeCombat`，由 `60-play.js` 呼叫） |
 | `58-pet3d.js` | 3D 寵物的模型（`makePet3D`：每個領養選項都看得出差別）和領養畫面的 3D 預覽（`PETVIEW`，另開一個小畫布畫同一個模型） |

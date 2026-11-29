@@ -11,6 +11,7 @@
 | `40-town.js` | 小屋、樹、石頭、示範用的角色和怪 |
 | `50-standard-character.js` | 標準人物：換裝、職業服裝、表情、動作混合、釋放記憶體 |
 | `55-lobby.js` | 前院兩層小樓的外觀、總部大廳（室內）的格局和家具；家具併成幾塊一起畫 |
+| `57-mermaid.js` | 黑潮人魚的模型（`buildMermaid`，照 ZS 的設定圖建的；臉和音符的小圖由 `newworld/assets/src/build_mermaid.py` 產生，放在 `public/nw-art/`） |
 | `58-combat.js` | 練習場的戰鬥畫面：怪、血條、傷害數字、招式特效、使魔、夢魘機甲、操偶師的線（`makeCombat`，由 `60-play.js` 呼叫） |
 | `58-pet3d.js` | 3D 寵物的模型（`makePet3D`：每個領養選項都看得出差別）和領養畫面的 3D 預覽（`PETVIEW`，另開一個小畫布畫同一個模型） |
 | `59-petlawn.js` | 前院西邊的寵物草坪：木柵、遊樂設施（隧道、跳圈、繞桿、沙坑、小山丘、貓跳台、紙箱、戲水池、翹翹板、球池、可以踢的球）、24 個散在各處的睡覺位置、寵物可以做的事（`PLAY`）（`makePetLawn`，由 `60-play.js` 呼叫）；草坪上的寵物和照顧員在 `60-play.js` |

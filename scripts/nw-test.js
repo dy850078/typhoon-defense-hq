@@ -53,7 +53,7 @@ async function main() {
     if (give) await post('/api/admin/newworld-give', { username: name, ...give }, { 'x-admin-token': ad.token });
     return { name, token: reg.token };
   };
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const open = async (acc, phone) => {
     const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'] } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: Number(process.env.DSF) || 1 });
     const pg = await ctx.newPage(); pg.errors = [];
@@ -262,6 +262,64 @@ async function main() {
     await pg.reload({ waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => document.getElementById('gate').hidden && document.body.dataset.look === '1', null, { timeout: 120000 });
     ok(await E(() => !document.querySelector('#gate .a2hs') && !!document.querySelector('#set-panel .a2hs')), '重新進來：等待畫面不再出現，設定裡還在');
     ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.join(' / ') : '')); await pg.context().close();
+  };
+
+  // ---- 小樹屋語音：蓋一間、進去、兩邊接通、講話的圈圈、靜音、音量、離開、斷線（假的麥克風每秒嗶一聲） ----
+  const treeT = async () => {
+    console.log('tree');
+    const A = await account({ name: '阿樹', hair: 'bob' }), Bc = await account({ name: '阿屋', hair: 'short' });
+    const pa = await open(A, false), pb = await open(Bc, true), nap = (ms) => new Promise(r => setTimeout(r, ms));
+    const dbg = (pg) => pg.evaluate(() => NW_VOICE.debug()), toast = (pg) => pg.evaluate(() => document.getElementById('toast').textContent);
+    const until = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 20000 }).then(() => true, () => false);
+    await pa.evaluate(() => { try { localStorage.removeItem('hq-tree-vols'); localStorage.removeItem('hq-tree-master'); } catch (e) {} });
+    ok(await pa.evaluate(() => !!document.getElementById('b-tree') && document.getElementById('tree-cap').hidden), '右上有「小樹屋」按鈕，還沒進屋沒有膠囊');
+    await tap(pa, '#b-tree'); await pa.waitForTimeout(500);
+    ok(await pa.evaluate(() => NW_UI.cur() === 'tree' && !!document.querySelector('#panel .tr-empty') && !!document.getElementById('tree-name')), '按下去：打開小樹屋面板，沒有屋子的時候有說明和蓋一間');
+    await shot(pa, 'tree-1-empty');
+    await pa.evaluate(() => { document.getElementById('tree-name').value = '午休聊天'; document.querySelector('#panel .tr-new .opt').click(); });
+    ok(await until(pa, () => NW_VOICE.inTree()), '蓋一間：自己直接住進去');
+    await pa.waitForTimeout(500);
+    ok(await pa.evaluate(() => { const c = document.getElementById('tree-cap'); return !c.hidden && /午休聊天/.test(c.textContent) && !!document.getElementById('tree-mic') && !!document.getElementById('tree-leave') && document.getElementById('b-tree').classList.contains('on'); }), '進屋之後右上出現膠囊：屋名、麥克風、離開');
+    ok(await pa.evaluate(() => { const c = document.querySelector('#panel .tr-card.here'); return !!c && /午休聊天/.test(c.textContent) && /1\/8/.test(c.textContent) && /（你）/.test(c.textContent) && !!document.querySelector('#panel .tr-master input[type=range]'); }), '面板：自己那間標出來，有人數和整體音量');
+    ok(await until(pb, () => NW_VOICE.debug().trees.length === 1 && document.querySelectorAll('.nw-name img.nw-mic:not([hidden])').length === 1), '別人：看得到這間屋子，屋裡的人名字後面有麥克風');
+    await tap(pb, '#b-kit'); await pb.waitForTimeout(300); await tap(pb, '#b-tree'); await pb.waitForTimeout(600);
+    ok(await pb.evaluate(() => { const c = document.querySelector('#panel .tr-card'); return !!c && /午休聊天/.test(c.textContent) && /進去/.test(c.querySelector('.tr-head .opt').textContent); }), '手機：清單上有這間，可以按「進去」');
+    await pb.evaluate(() => document.querySelector('#panel .tr-card .tr-head .opt').click());
+    ok(await until(pb, () => NW_VOICE.inTree()), '進去別人的屋子');
+    const linked = (pg) => until(pg, () => { const d = NW_VOICE.debug(); return d.peers.length === 1 && d.peers[0].state === 'connected' && d.peers[0].heard; }, null, 30000);
+    ok(await linked(pa) && await linked(pb), '兩邊的語音接通了，也收到對方的聲音');
+    ok(await until(pa, () => NW_VOICE.debug().everTalk, null, 15000), '有人講話：算得出誰在講');
+    ok(await until(pa, () => !!document.querySelector('.nw-name img.nw-mic.talk'), null, 15000), '講話的人名字後面的麥克風有一圈一圈的綠色');
+    ok(await pa.evaluate(() => { const li = document.querySelectorAll('#panel .tr-card.here .tr-mem'); return li.length === 2 && !!document.querySelector('#panel .tr-mem:not(.me) .tr-st.ok') && !!document.querySelector('#panel .tr-mem:not(.me) input[type=range]') && !document.querySelector('#panel .tr-mem.me input[type=range]'); }), '面板：兩個人，對方有「已接通」和自己的音量條');
+    await pa.waitForTimeout(400); await shot(pa, 'tree-2-room'); await shot(pb, 'tree-phone-2-room');
+    await tap(pb, '[data-shut], #panel h2 button'); await pb.evaluate(() => NW_UI.close()); await pb.waitForTimeout(400);
+    ok(await pb.evaluate(() => { const c = document.getElementById('tree-cap').getBoundingClientRect(), k = document.getElementById('b-kit').getBoundingClientRect(); return c.width > 100 && c.right <= innerWidth && c.left >= 0 && c.top >= k.bottom - 2; }), '手機：膠囊在工具包下面，沒有超出畫面');
+    await shot(pb, 'tree-phone-3-capsule');
+    // 音量：對方 50%，整體 150%
+    const gain = await pa.evaluate(() => { const set = (q, v) => { const r = document.querySelector(q); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); };
+      set('#panel .tr-mem:not(.me) input[type=range]', 50); set('#panel .tr-master input[type=range]', 150); return { vols: JSON.parse(localStorage.getItem('hq-tree-vols')), master: localStorage.getItem('hq-tree-master') }; });
+    ok(gain.master === '150' && gain.vols['@' + Bc.name] === 50, '音量：每個人一條、整體一條，記在這台裝置上');
+    // 靜音：自己膠囊變、別人看得到
+    await tap(pa, '#tree-mic'); await pa.waitForTimeout(300);
+    ok((await dbg(pa)).muted && await pa.evaluate(() => document.getElementById('tree-mic').classList.contains('off') && /靜音中/.test(document.getElementById('tree-sw').textContent)), '按膠囊上的麥克風：靜音，面板上的開關跟著變');
+    ok(await until(pb, () => NW_VOICE.debug().trees[0].members.some(m => m.muted)), '別人知道你靜音了');
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return !d.talking.some(id => id !== NW_VOICE.debug().peers[0].id ? false : true); }, null, 8000), '靜音之後對方聽不到你，講話的圈圈停了');
+    await shot(pa, 'tree-3-muted');
+    await tap(pa, '#tree-mic'); await pa.waitForTimeout(300); ok(!(await dbg(pa)).muted, '再按一次：打開麥克風');
+    // 換屋：阿屋自己蓋一間搬過去
+    await tap(pb, '#b-tree'); await pb.waitForTimeout(500);
+    await pb.evaluate(() => { document.querySelector('#panel .tr-new .opt').click(); });
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return d.trees.length === 2 && d.peers.length === 0 && d.tree !== d.trees[0].id; }), '在屋裡蓋一間新的：搬過去，跟舊屋的人斷線');
+    ok(await until(pa, () => NW_VOICE.debug().peers.length === 0), '留在舊屋的人也跟他斷線了');
+    // 搬回來，然後屋主直接關掉分頁
+    await pb.evaluate(() => { const c = [].find.call(document.querySelectorAll('#panel .tr-card'), (x) => !x.classList.contains('here')); c.querySelector('.tr-head .opt').click(); });
+    ok(await linked(pb), '再進原本那間：重新接通');
+    ok(await until(pb, () => NW_VOICE.debug().trees.length === 1), '沒人的屋子自動拆掉');
+    await pa.context().close();
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return d.trees.length === 1 && d.trees[0].members.length === 1 && d.peers.length === 0 && /阿屋/.test(d.trees[0].ownerName); }), '屋主斷線：屋子留著，屋主換成還在的人');
+    await tap(pb, '#tree-leave');
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return !d.tree && d.trees.length === 0 && document.getElementById('tree-cap').hidden && !document.querySelector('.nw-name img.nw-mic:not([hidden])'); }), '按「離開」：膠囊和麥克風記號都收掉，屋子拆掉');
+    ok(!pb.errors.length, '沒有頁面錯誤' + (pb.errors.length ? '：' + pb.errors.join(' / ') : '')); await pb.context().close();
   };
 
   // ---- 點唱機：唱盤（黑膠、唱臂、音量）、點歌和排隊、投票切歌、角落的小唱片（模擬器連不到 YouTube，播放狀態用 debug 模擬） ----
@@ -1341,6 +1399,7 @@ async function main() {
   if (want === 'all' || want === 'petlawn') await petlawn(false);
   if (want === 'petlawn-phone') await petlawn(true);
   if (want === 'all' || want === 'juke') await jukeT(false);
+  if (want === 'all' || want === 'tree') await treeT();
   if (want === 'juke-phone') await jukeT(true);
   if (want === 'all' || want === 'install') await installT();
   if (want === 'all' || want === 'wishes') await wishesT(false);

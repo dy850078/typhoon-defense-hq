@@ -483,6 +483,8 @@ window.NW_PANELS = function (NW, token, opt) {
     cur: function () { return cur; },
     refresh: function () { if (cur === 'bag') bag(); },
     patLawn: patLawn,
+    // 別的檔案要借這張面板用（小樹屋）：給一個空的內容區，走遠了不會自己收
+    custom: function (kind, title, sub) { var b = frame(kind, title, sub); pinned = true; return b; },
     open: function (kind, it, pin) {
       if (pin && cur === (kind === 'gear' ? 'bag' : kind) && (kind !== 'gear' || eqView) && (kind !== 'bag' || !eqView)) return close();   // 右上的按鈕再按一次就是收起來
       if (kind === 'gear' || (pin && kind === 'bag')) { eqView = kind === 'gear'; eqSlot = null; bagSel = null; bag(); pinned = true; return; }

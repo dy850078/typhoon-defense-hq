@@ -107,8 +107,8 @@ const NW = (() => {
   const clampAng = () => { if (S.lob) S.angT = Math.max(ANG0 - LOB_TURN, Math.min(ANG0 + LOB_TURN, S.angT)); };
   // 多人：別的玩家的標準人物，還有頭上的名字紙條和聊天泡泡（用網頁元素疊在畫面上，字才清楚）
   const OTH = new Map(), LAB = document.createElement('div'); LAB.id = 'nw-labels'; document.body.appendChild(LAB);
-  const mkTag = () => { const t = document.createElement('div'), b = document.createElement('div'), n = document.createElement('div'), i = document.createElement('img'), s = document.createElement('span');
-    t.className = 'nw-tag'; b.className = 'nw-bubble'; n.className = 'nw-name'; b.hidden = n.hidden = i.hidden = true; i.alt = ''; n.append(i, s); t.append(b); LAB.append(t, n); return { t, b, n, i, s, until: 0 }; };
+  const mkTag = () => { const t = document.createElement('div'), b = document.createElement('div'), n = document.createElement('div'), i = document.createElement('img'), s = document.createElement('span'), m = document.createElement('img');
+    t.className = 'nw-tag'; b.className = 'nw-bubble'; n.className = 'nw-name'; m.className = 'nw-mic'; b.hidden = n.hidden = i.hidden = m.hidden = true; i.alt = m.alt = ''; n.append(i, s, m); t.append(b); LAB.append(t, n); return { t, b, n, i, s, m, until: 0 }; };
   // 名字紙條上的職業徽章：用總部同一套手繪圖示
   // 外圈是那個職業的熟練度階級（跟總部同一套：0 階沒有圈，越高越亮）
   const setBadge = (tag, cls, tier) => { tag.n.dataset.tier = cls ? (tier | 0) : ''; if (tag.cb) return;   // 練習場的新職業有自己的徽章（58-combat.js 交過來的），有的話用那個
@@ -150,6 +150,9 @@ const NW = (() => {
     clear: () => { [...OTH.keys()].forEach(NET.drop); },
     say: (id, text) => { const tag = id == null ? MYTAG : (OTH.get(id) || {}).tag; if (!tag) return; setBubble(tag.b, text); tag.until = S.time + 6; },
     count: () => OTH.size,
+    // 小樹屋語音：名字後面的麥克風（key 是圖示，空的就拿掉），talk 是正在講話（外面一圈一圈的綠色）
+    mic: (id, mine, key, talk) => { const tag = mine ? MYTAG : (OTH.get(id) || {}).tag; if (!tag) return; const u = key && window.HQ_ICONS ? window.HQ_ICONS.url(key) : null;
+      tag.m.hidden = !u; if (u && tag.mk !== key) { tag.mk = key; tag.m.src = u; } tag.m.classList.toggle('talk', !!(u && talk)); },
   };
   // --- 碰撞：小屋是一個轉了角度的方塊，樹和石頭是圓；走到會被推出來，所以會沿著邊滑過去 ---
   // 位置跟上面擺場景的地方對應（那邊的座標乘 2.3）

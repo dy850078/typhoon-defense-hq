@@ -196,3 +196,15 @@ Cloudflare 每月免費 1000GB，超過要付錢，而且 Cloudflare **沒有硬
 | `TURN_URL` / `TURN_USER` / `TURN_PASS` | 自架 TURN |
 
 設定步驟見 README 的「小樹屋語音」。
+
+## 11. 新世界（3D）的小樹屋
+
+2D 封存之後，語音搬到新世界（`/newworld.html`）。做法一樣，但是另外一份：
+
+- 伺服器：在 `/newworld` 這個 Socket.IO 命名空間裡（`startNewworldNet()`），自己的 `nwTrees`，事件名字跟 2D 相同（`treeList`、`treeCreate`、`treeJoin`、`treeLeave`、`treeMute`、`rtc`、`turnUsage`、廣播 `trees`）。上限共用 `TREE_CAP`、`TREE_MAX`，通行證共用 `iceServers()`，中繼用量跟 2D 算在同一個每月上限。
+- 兩邊的屋子不互通：2D 的 `trees` 和 3D 的 `nwTrees` 是兩份，2D 的人看不到 3D 的屋子，反過來也一樣。
+- 瀏覽器：`public/newworld-tree.js`（`NW_TREE.start(NW, sock, panels, { shut })`，結果放在 `window.NW_VOICE`）。介面是右上的「小樹屋」按鈕、借用共用面板的清單（`panels.custom('tree', …)`）、在屋裡才有的膠囊（`#tree-cap`：屋名、麥克風、離開）、名字後面的麥克風（`NW.net.mic(id, mine, key, talk)`，在 `newworld/world/60-play.js`）。
+- 音量設定跟 2D 用同一組（`hq-tree-master`、`hq-tree-vols`）。
+- 這一版只有語音，沒有視訊和分享螢幕（之後的 PR）。
+- 隊伍語音之後要接進來：伺服器用 `treeEnter(p, t)`／`treeLeave(p)` 把人放進、移出一間屋子，瀏覽器收到 `trees` 名單和進屋的回應就會自己連線；也可以直接呼叫 `NW_VOICE.join(id)`。
+- 測試：`node scripts/nw-test.js tree`（兩個分頁、假的麥克風，蓋屋、進屋、接通、講話的圈圈、靜音、音量、換屋、屋主斷線）。

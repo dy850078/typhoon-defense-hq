@@ -229,8 +229,10 @@
         card.dataset.id = t.id;
         head.appendChild(icon('btn-tree')); inf.appendChild(el('b', '', t.name)); inf.appendChild(el('small', '', '屋主 ' + t.ownerName + '　' + mins(t.ago) + '　' + t.members.length + '/' + t.cap + ' 人')); head.appendChild(inf);
         var full = t.members.length >= t.cap, go = el('button', 'opt' + (here ? '' : ' main'), here ? '離開' : full ? '客滿' : '進去'); go.type = 'button'; go.disabled = !here && full;
-        go.onclick = here ? leave : function () { join(t.id); }; head.appendChild(go); card.appendChild(head);
-        if (here) { var row = el('div', 'tr-ctrl'), sw = el('button', 'opt' + (muted ? '' : ' on')); sw.type = 'button'; sw.id = 'tree-sw'; sw.appendChild(icon(muted ? 'btn-mic-off' : 'btn-mic')); sw.appendChild(document.createTextNode(muted ? '麥克風：靜音中' : '麥克風：開著')); sw.onclick = toggleMute; row.appendChild(sw); card.appendChild(row); }
+        go.onclick = here ? leave : function () { join(t.id); };
+        // 麥克風開關：只有圖示的小鈕，跟「離開」排在一起
+        if (here) { var sw = el('button', 'tr-sw' + (muted ? ' off' : '')); sw.type = 'button'; sw.id = 'tree-sw'; sw.appendChild(icon(muted ? 'btn-mic-off' : 'btn-mic')); sw.title = muted ? '麥克風關著，點一下打開' : '麥克風開著，點一下靜音'; sw.setAttribute('aria-label', sw.title); sw.setAttribute('aria-pressed', muted ? 'true' : 'false'); sw.onclick = toggleMute; head.appendChild(sw); }
+        head.appendChild(go); card.appendChild(head);
         var ul = el('ul', 'tr-mems');
         t.members.forEach(function (m) {
           var me = m.id === sock.id, li = el('li', 'tr-mem' + (talking.has(m.id) ? ' talk' : '') + (me ? ' me' : '')); li.dataset.id = m.id;

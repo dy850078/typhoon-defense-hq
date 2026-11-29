@@ -16,7 +16,7 @@ window.NW_PANELS = function (NW, token, opt) {
   function frame(kind, title, sub) {
     if (cur === 'petcare' && kind !== 'petcare') { NW.previewPet(null); careCv = null; }
     cur = kind; P.hidden = false; P.innerHTML = ''; P.dataset.kind = kind; P.classList.remove('post');
-    var h = el('h2', '', title), x = el('button', 'note', '關掉'); x.type = 'button'; x.onclick = close; h.appendChild(x); P.appendChild(h);
+    var h = el('h2', '', title), x = el('button', 'note', '關掉'); x.type = 'button'; x.onclick = close; if (window.NW_X) NW_X(x); h.appendChild(x); P.appendChild(h);
     if (sub) P.appendChild(el('p', 'sub', sub));
     var body = el('div', 'body'); P.appendChild(body); return body;
   }

@@ -8,9 +8,10 @@
     '#nw-games[hidden] { display: none; }',
     '#nw-games .gm-h { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 -4px 8px; padding: 5px 7px; min-height: 40px; box-sizing: border-box; background: var(--nw-wood) center / 100% 100%; border: 1.5px solid var(--note-ink); border-radius: 9px 6px 10px 7px / 7px 10px 6px 9px; }',
     '#nw-games button { font-family: inherit; color: var(--note-ink); cursor: pointer; }',
-    '#nw-games .gm-tab, #nw-games .gm-x, #nw-games .gm-b { all: unset; box-sizing: border-box; cursor: pointer; font: 700 13px/1 inherit; font-family: inherit; color: var(--note-ink); padding: 8px 12px; background: #fbf6e9; border: 1.5px solid rgba(43,42,51,.7); border-radius: 10px 7px 11px 8px; box-shadow: 1px 2px 0 rgba(43,42,51,.35); white-space: nowrap; }',
-    '#nw-games .gm-tab.on, #nw-games .gm-b.main { background: #f3d27a; } #nw-games .gm-x { margin-left: auto; font-size: 12px; padding: 7px 10px; }',
-    '#nw-games .gm-b { box-shadow: none; padding: 8px 11px; font-size: 13px; flex: none; } #nw-games .gm-b.sm { font-weight: 500; font-size: 12px; padding: 6px 9px; background: #fff; } #nw-games .gm-b:disabled { opacity: .45; cursor: default; }',
+    '#nw-games .gm-tab, #nw-games .gm-x, #nw-games .gm-b { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; height: 34px; font: 700 12px/1 \'Noto Sans TC\', \'PingFang TC\', \'Microsoft JhengHei\', sans-serif; color: var(--note-ink); padding: 0 5px; border: 7px solid transparent; border-image: var(--nw-chip) 18 fill / 7px stretch; white-space: nowrap; -webkit-tap-highlight-color: transparent; }',
+    '#nw-games .gm-tab img { width: 20px; height: 20px; display: block; } #nw-games .gm-tab.on, #nw-games .gm-b.main, #nw-games .gm-b:hover, #nw-games .gm-tab:hover, #nw-games .gm-x:hover { border-image-source: var(--nw-chip-on); } #nw-games .gm-tab:not(.on) { opacity: .88; }',
+    '#nw-games .gm-x { margin-left: auto; width: 34px; padding: 0; } #nw-games .gm-tab:active, #nw-games .gm-b:active, #nw-games .gm-x:active { transform: translate(1px, 2px); }',
+    '#nw-games .gm-b.sm { height: 30px; font-weight: 500; font-size: 11.5px; padding: 0 3px; } #nw-games .gm-b:disabled { opacity: .45; cursor: default; }',
     '#nw-games button:focus-visible, #nw-games input:focus-visible { outline: 2px solid var(--note-ink); outline-offset: 1px; }',
     '#nw-games .gm-pan { flex: 1; min-height: 0; display: flex; flex-direction: column; } #nw-games .gm-pan[hidden] { display: none; }',
     '#nw-games .gm-info { flex: none; margin: 0 0 6px; font-weight: 700; }',
@@ -27,18 +28,18 @@
     '#nw-games .gm-sw.on, #nw-games .gm-tl.on { outline: 2.5px solid var(--note-ink); outline-offset: 1.5px; } #nw-games .gm-sw img, #nw-games .gm-tl img { width: 20px; height: 20px; } #nw-games .gm-tl i { display: block; border-radius: 50%; background: var(--note-ink); }',
     '#nw-games .gm-gap { width: 6px; flex: none; }',
     '#nw-games input { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 36px; font: 500 14px/1.2 inherit; font-family: inherit; color: var(--note-ink); background: #fff; border: 1.5px solid rgba(43,42,51,.5); border-radius: 10px 8px 11px 7px; padding: 0 10px; -webkit-user-select: text; user-select: text; } #nw-games input::placeholder { color: rgba(43,42,51,.45); } #nw-games input:disabled { opacity: .5; }',
-    '#nw-games input.sm { flex: 0 0 64px; } #nw-games .gm-start label { display: flex; align-items: center; gap: 4px; font-size: 12px; flex: 1 1 140px; min-width: 0; }',
+    '#nw-games .gm-start > input { flex: 1 1 130px; } #nw-games input.sm { flex: 0 0 52px; text-align: center; } #nw-games .gm-start label { display: flex; align-items: center; gap: 4px; font-size: 12px; flex: 0 1 auto; min-width: 0; white-space: nowrap; } #nw-games .gm-start label input:not(.sm) { flex: 0 0 96px; }',
     '#nw-games .gm-mem { flex: none; display: flex; flex-wrap: wrap; gap: 4px; max-height: 58px; overflow: auto; } #nw-games .gm-chip { font-size: 11.5px; padding: 2px 8px; background: #fff; border: 1.5px solid rgba(43,42,51,.4); border-radius: 9px 7px 10px 6px; white-space: nowrap; } #nw-games .gm-chip.me { background: #ffe9a8; } #nw-games .gm-chip.ok { border-color: #3f8a4f; }',
     '#nw-games .gm-sc { flex: none; margin: 0; padding: 4px 8px; list-style: none; background: #fffaf0; border: 1.5px solid rgba(43,42,51,.4); border-radius: 10px 8px 11px 7px; max-height: 92px; overflow: auto; font-size: 12px; }',
     '#nw-games .gm-sc li { display: flex; gap: 6px; } #nw-games .gm-sc li.me { font-weight: 700; } #nw-games .gm-sc .rk { width: 16px; opacity: .7; } #nw-games .gm-sc .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #nw-games .gm-sc .empty { opacity: .6; } #nw-games .gm-sc-h { flex: none; display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 12px; margin-bottom: -3px; }',
     '#nw-games .gm-log { flex: 1; min-height: 60px; overflow-y: auto; background: #fff; border: 1.5px solid rgba(43,42,51,.4); border-radius: 10px 8px 11px 7px; padding: 5px 8px; font-size: 12.5px; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; touch-action: pan-y; }',
     '#nw-games .gm-log div { overflow-wrap: anywhere; } #nw-games .dl-sys { color: #6d6252; } #nw-games .dl-right, #nw-games .dl-both { color: #2f7a43; font-weight: 700; } #nw-games .dl-answer { color: #b84300; font-weight: 700; } #nw-games .dl-guess { opacity: .85; }',
-    '#nw-games .gm-guess { flex: none; display: flex; gap: 5px; }',
+    '#nw-games .gm-guess { flex: none; display: flex; gap: 5px; } #nw-games .gm-claim { flex: none; display: flex; justify-content: flex-end; }',
     '#nw-games .gm-song { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #fffaf0; border: 2px solid var(--note-ink); border-radius: 12px 9px 13px 8px; padding: 12px; text-align: center; overflow: auto; }',
     '#nw-games .gm-disc { width: 84px; height: 84px; flex: none; border-radius: 50%; background: radial-gradient(circle, #e8604c 0 17%, #2b2a33 18% 100%); border: 2px solid var(--note-ink); } #nw-games .gm-song.playing .gm-disc { animation: jk-spin 3.2s linear infinite; }',
     '#nw-games .gm-slot { min-width: min(280px, 100%); padding: 6px 12px; background: #fff; border: 1.5px solid rgba(43,42,51,.5); border-radius: 10px 8px 11px 7px; } #nw-games .gm-slot small { display: block; opacity: .65; font-size: 11px; } #nw-games .gm-slot b { font-size: 17px; letter-spacing: 1px; overflow-wrap: anywhere; } #nw-games .gm-slot.got { background: #dff0d8; border-color: #3f8a4f; }',
     '#nw-games .gm-note { font-size: 12px; opacity: .8; margin: 0; }',
-    '@media (max-width: 820px) { #nw-games { left: 6px; right: 6px; top: calc(6px + env(safe-area-inset-top)); bottom: calc(6px + env(safe-area-inset-bottom)); width: auto; height: auto; transform: none; } #nw-games .gm-main { flex-direction: column; gap: 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; } #nw-games .gm-board { flex: none; } #nw-games .gm-stage { flex: none; } #nw-games canvas.gm-cv { width: 100%; max-height: 46vh; } #nw-games .gm-side { flex: none; } #nw-games .gm-log { flex: none; height: 110px; } #nw-games .gm-song { flex: none; } #nw-games .gm-disc { width: 56px; height: 56px; } #nw-games .gm-tab { padding: 8px 9px; } }',
+    '@media (max-width: 820px) { #nw-games .gm-tab { padding: 0 2px; } #nw-games { left: 6px; right: 6px; top: calc(6px + env(safe-area-inset-top)); bottom: calc(6px + env(safe-area-inset-bottom)); width: auto; height: auto; transform: none; } #nw-games .gm-main { flex-direction: column; gap: 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; } #nw-games .gm-board { flex: none; } #nw-games .gm-stage { flex: none; } #nw-games canvas.gm-cv { width: 100%; max-height: 46vh; } #nw-games .gm-side { flex: none; } #nw-games .gm-log { flex: none; height: 110px; } #nw-games .gm-song { flex: none; } #nw-games .gm-disc { width: 56px; height: 56px; } }',
   ].join('\n');
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; if (fn) b.onclick = fn; return b; }
@@ -62,7 +63,7 @@
       scH.appendChild(el('span', '', '記分板')); scH.appendChild(btn('gm-b sm host-only', '清空', function () { sock.emit(k + 'ScoreReset'); }));
       gi.maxLength = k === 'draw' ? 20 : 40; gi.autocomplete = 'off'; gi.id = k + '-guess'; gb.type = 'submit'; gf.appendChild(gi); gf.appendChild(gb); log.id = k + '-log'; log.setAttribute('role', 'log');
       var claim = btn('gm-b', '當主持人', function () { sock.emit(k + 'Claim', function (r) { if (r && r.error) toast(r.error); }); }); claim.id = k + '-claim';
-      side.appendChild(mem); side.appendChild(scH); side.appendChild(sc); side.appendChild(log); side.appendChild(gf); side.appendChild(claim);
+      side.appendChild(mem); side.appendChild(scH); side.appendChild(sc); side.appendChild(log); var cr = el('div', 'gm-claim'); cr.appendChild(claim); side.appendChild(gf); side.appendChild(cr);
       main.appendChild(board); main.appendChild(side); P.appendChild(info); P.appendChild(vote); P.appendChild(main); BOX.appendChild(P);
       return { P: P, board: board, info: info, guess: gi, gform: gf, log: log,
         addLog: function (l) { var d = el('div', 'dl-' + (l.kind || 'sys'), l.text); log.appendChild(d); while (log.children.length > 80) log.firstChild.remove(); log.scrollTop = log.scrollHeight; },
@@ -204,8 +205,8 @@
     })();
 
     function show(k) { tab = k; Object.keys(G).forEach(function (g) { G[g].P.hidden = g !== k; tabs[g].classList.toggle('on', g === k); tabs[g].setAttribute('aria-pressed', g === k ? 'true' : 'false'); }); }
-    Object.keys(NAMES).forEach(function (k) { tabs[k] = btn('gm-tab', NAMES[k], function () { if (k === tab) return; G[tab].leave(); G[k].join(function () { show(k); }); }); tabs[k].dataset.game = k; head.appendChild(tabs[k]); });
-    head.appendChild(btn('gm-x', '關掉', close));
+    Object.keys(NAMES).forEach(function (k) { tabs[k] = btn('gm-tab', NAMES[k], function () { if (k === tab) return; G[tab].leave(); G[k].join(function () { show(k); }); }); tabs[k].dataset.game = k; tabs[k].insertBefore(icon(k === 'draw' ? 'tool-pen' : 'btn-song'), tabs[k].firstChild); head.appendChild(tabs[k]); });
+    var X = btn('gm-x', '', close); if (root.NW_X) root.NW_X(X); else X.textContent = '關掉'; head.appendChild(X);
     function open() { if (shown) return; if (o.shut) o.shut(); G[tab].join(function () { show(tab); BOX.hidden = false; shown = true; }); }
     function close() { if (!shown) return; if (BOX.contains(document.activeElement)) document.activeElement.blur(); BOX.hidden = true; shown = false; Object.keys(G).forEach(function (k) { G[k].leave(); }); }
     document.addEventListener('keydown', function (e) { if (shown && e.key === 'Escape') close(); });

@@ -301,7 +301,7 @@ async function main() {
     ok(gain.master === '150' && gain.vols['@' + Bc.name] === 50, '音量：每個人一條、整體一條，記在這台裝置上');
     // 靜音：自己膠囊變、別人看得到
     await tap(pa, '#tree-mic'); await pa.waitForTimeout(300);
-    ok((await dbg(pa)).muted && await pa.evaluate(() => document.getElementById('tree-mic').classList.contains('off') && /靜音中/.test(document.getElementById('tree-sw').textContent)), '按膠囊上的麥克風：靜音，面板上的開關跟著變');
+    ok((await dbg(pa)).muted && await pa.evaluate(() => document.getElementById('tree-mic').classList.contains('off') && document.getElementById('tree-sw').classList.contains('off') && !document.getElementById('tree-sw').textContent && document.getElementById('tree-sw').getBoundingClientRect().width <= 40), '按膠囊上的麥克風：靜音，面板上的開關跟著變');
     ok(await until(pb, () => NW_VOICE.debug().trees[0].members.some(m => m.muted)), '別人知道你靜音了');
     ok(await until(pb, () => { const d = NW_VOICE.debug(); return !d.talking.some(id => id !== NW_VOICE.debug().peers[0].id ? false : true); }, null, 8000), '靜音之後對方聽不到你，講話的圈圈停了');
     await shot(pa, 'tree-3-muted');
@@ -386,6 +386,42 @@ async function main() {
     await pa.keyboard.press('Escape'); ok(await until(pa, () => !NW_GAME.isOpen() && document.getElementById('nw-games').hidden), '按 Esc 也可以關');
     ok(!pa.errors.length && !pb.errors.length, '沒有頁面錯誤' + (pa.errors.concat(pb.errors).length ? '：' + pa.errors.concat(pb.errors).join(' / ') : ''));
     await pa.context().close(); await pb.context().close();
+  };
+
+  // ---- 介面巡檢：把每一張面板都打開截一張圖（電腦和手機各一輪），不檢查對錯，給人看整體比例和風格用 ----
+  const audit = async (phone) => {
+    const tag = phone ? 'audit-phone' : 'audit'; console.log(tag);
+    const a = await account({ name: '巡檢員', hair: 'bob' }, true, { inv: { gachaTicket: 12, seedTomato: 2, gemRuby: 1, bento: 3 }, pet: { kind: 'cat', name: '麻糬', fur: '#f0a456', pattern: 'mackerel', white: 'socks' } });
+    const pg = await open(a, phone), E = (fn, arg) => pg.evaluate(fn, arg), nap = (ms) => pg.waitForTimeout(ms);
+    if (process.env.AUDIT_CSS) await pg.addStyleTag({ content: fs.readFileSync(process.env.AUDIT_CSS, 'utf8') });   // 試新樣式用：不改程式，先看套上去的樣子
+    const only = process.env.AUDIT_ONLY ? new RegExp(process.env.AUDIT_ONLY) : null;
+    await E(() => { const NW = HQ_NEWWORLD, real = NW.near; try { NW.near = () => (window.__near != null ? window.__near : real()); } catch (e) {} });   // 面板走遠會自己收，巡檢時假裝一直站在旁邊
+    const snap = async (name, fn, arg, wait) => { try { await E(fn, arg); await nap(wait || 900); if (!only || only.test(name)) await shot(pg, tag + '-' + name); } catch (e) { console.log('  略過 ' + name + '：' + e.message.split('\n')[0]); } };
+    await snap('00-hud', () => {});
+    if (phone) await snap('01-kit', () => document.getElementById('b-kit').click());
+    await snap('02-set', () => document.getElementById('b-set').click());
+    await snap('03-test', () => document.getElementById('b-test').click());
+    await snap('04-dress', () => document.getElementById('b-dress').click());
+    await snap('05-class', () => { document.getElementById('b-dress').click(); NW_SK.openClass(); });
+    await snap('06-book', () => NW_SK.openBook());
+    await snap('07-quest', () => NW_SK.openQuest());
+    await snap('08-gear', () => { NW_SK.close(); NW_UI.open('gear', null, true); }, null, 1500);
+    await snap('09-bag', () => NW_UI.open('bag', null, true), null, 1500);
+    await snap('10-pet', () => NW_UI.open('pet', null, true), null, 1500);
+    await snap('11-juke', () => NW_UI.open('juke', null, true), null, 1500);
+    await snap('12-tree', () => { NW_UI.close(); NW_VOICE.open(); }, null, 1200);
+    await snap('13-tree-in', () => { document.getElementById('tree-name').value = '巡檢'; document.querySelector('#panel .tr-new .opt').click(); }, null, 9000);
+    for (const k of ['gacha', 'seedbox', 'petcare', 'well']) await snap('2-' + k, (k) => { window.__near = k; NW_UI.open(k, {}); }, k, 2200);
+    await snap('2-plot', () => { window.__near = 'plot'; NW_UI.open('plot', { i: 0 }); }, null, 2000);
+    await snap('3-wish-new', () => { window.__near = 'well'; NW_UI.open('well', {}); setTimeout(() => { const b = [].find.call(document.querySelectorAll('#panel button'), (x) => /許願|寫/.test(x.textContent)); if (b) b.click(); }, 1200); }, null, 2600);
+    await E(() => { NW_UI.close(); NW_VOICE.leave(); window.__near = null; HQ_NEWWORLD.debugPlace(11.4, -64.6); }); await nap(1500);
+    await snap('4-games-draw', () => NW_GAME.open(), null, 1500);
+    await snap('4-games-draw-host', () => document.getElementById('draw-claim').click(), null, 1200);
+    await snap('4-games-song-host', () => { document.querySelector('#nw-games [data-game=song]').click(); setTimeout(() => document.getElementById('song-claim').click(), 700); }, null, 1800);
+    await snap('5-chat', () => { NW_GAME.close(); document.getElementById('chat-tab').click(); }, null, 900);
+    await snap('5-emotes', () => document.getElementById('b-emote').click());
+    await snap('5-acts', () => document.getElementById('b-act').click());
+    if (pg.errors.length) console.log('  頁面錯誤：' + pg.errors.join(' / ')); await pg.context().close();
   };
 
   // ---- 點唱機：唱盤（黑膠、唱臂、音量）、點歌和排隊、投票切歌、角落的小唱片（模擬器連不到 YouTube，播放狀態用 debug 模擬） ----
@@ -1465,6 +1501,7 @@ async function main() {
   if (want === 'all' || want === 'petlawn') await petlawn(false);
   if (want === 'petlawn-phone') await petlawn(true);
   if (want === 'all' || want === 'juke') await jukeT(false);
+  if (want === 'audit') { await audit(false); await audit(true); }
   if (want === 'all' || want === 'tree') await treeT();
   if (want === 'all' || want === 'games') await gamesT();
   if (want === 'juke-phone') await jukeT(true);

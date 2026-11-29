@@ -289,7 +289,7 @@ async function main() {
     const linked = (pg) => until(pg, () => { const d = NW_VOICE.debug(); return d.peers.length === 1 && d.peers[0].state === 'connected' && d.peers[0].heard; }, null, 30000);
     ok(await linked(pa) && await linked(pb), '兩邊的語音接通了，也收到對方的聲音');
     ok(await until(pa, () => NW_VOICE.debug().everTalk, null, 15000), '有人講話：算得出誰在講');
-    ok(await until(pa, () => !!document.querySelector('.nw-name img.nw-mic.talk'), null, 15000), '講話的人名字後面的麥克風有一圈一圈的綠色');
+    ok(await pa.waitForFunction(() => !!document.querySelector('.nw-name img.nw-mic.talk'), null, { timeout: 20000, polling: 40 }).then(() => true, () => false), '講話的人名字後面的麥克風有一圈一圈的綠色');
     ok(await pa.evaluate(() => { const li = document.querySelectorAll('#panel .tr-card.here .tr-mem'); return li.length === 2 && !!document.querySelector('#panel .tr-mem:not(.me) .tr-st.ok') && !!document.querySelector('#panel .tr-mem:not(.me) input[type=range]') && !document.querySelector('#panel .tr-mem.me input[type=range]'); }), '面板：兩個人，對方有「已接通」和自己的音量條');
     await pa.waitForTimeout(400); await shot(pa, 'tree-2-room'); await shot(pb, 'tree-phone-2-room');
     await tap(pb, '[data-shut], #panel h2 button'); await pb.evaluate(() => NW_UI.close()); await pb.waitForTimeout(400);

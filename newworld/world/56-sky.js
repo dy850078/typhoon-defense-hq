@@ -78,7 +78,7 @@ function makeSky() {
   return { tick, light, dir, cur, force: (t) => { FORCE = t == null ? null : ((+t % 1) + 1) % 1; }, info: () => { const t = now(); return { t, phase: phaseName(t), el: cur.el, az: cur.az, star: cur.star, glow: cur.glow, hi: cur.hi, si: cur.si, fog: [scene.fog.near, scene.fog.far] }; }, dome };
 }
 
-// ---- 看夕陽的小山丘：前院最西邊，一張長椅面向西邊；山丘下面是遠方的小村子和海，太陽從那裡落下 ----
+// ---- 看夕陽的小山丘：前院最西邊，一張長椅面向西邊；往西看是海和遠山，太陽從那裡落下 ----
 function makeHill(WALLS, ROUNDS) {
   const HC = { x: -58, z: 36 }, R = 13, HH = 4.6, G = new THREE.Group(); scene.add(G);
   const h = (x, z) => { const d = Math.hypot(x - HC.x, z - HC.z); if (d >= R) return 0; const u = 1 - d / R; return HH * u * u * (3 - 2 * u); };
@@ -106,19 +106,9 @@ function makeHill(WALLS, ROUNDS) {
     const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.78, 0.07, 9), mat('#e9dcb8'), list.length), o = new THREE.Object3D();
     list.forEach(([x, z], i) => { o.position.set(x, 0.035 + h(x, z), z); o.rotation.set(0, r() * 3, 0); o.scale.set(0.7 + r() * 0.3, 1, 0.55 + r() * 0.25); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
     im.receiveShadow = true; G.add(im); }
-  // 山丘下面：西邊一個小村子（走不到，只是風景），晚上窗戶會亮
-  { const r = rnd(2024), houses = []; for (let i = 0; i < 16; i++) houses.push({ x: -98 - r() * 26 - (i % 3) * 4, z: 2 + i * 4.6 + (r() - 0.5) * 3, w: 2.4 + r() * 1.8, d: 2.1 + r() * 1.5, hgt: 1.7 + r() * 1.2, ry: (r() - 0.5) * 0.5 });
-    const n = houses.length, o = new THREE.Object3D(), c = new THREE.Color();
-    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#ffffff'), n), roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 1, 4), mat('#ffffff'), n);
-    const winMat = new THREE.MeshBasicMaterial({ color: '#9fb2c0' }), wins = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.55, 0.6), winMat, n * 2);
-    const WC = ['#f3e3c6', '#e8cfa8', '#f6efe0', '#e7c9b0'], RC = ['#e0604a', '#5f89bd', '#d99a5b', '#8fae5a', '#c9772f'];
-    houses.forEach((q, i) => { o.position.set(q.x, q.hgt / 2, q.z); o.rotation.set(0, q.ry, 0); o.scale.set(q.d, q.hgt, q.w); o.updateMatrix(); walls.setMatrixAt(i, o.matrix); walls.setColorAt(i, c.set(WC[i % 4]));
-      o.position.set(q.x, q.hgt + 0.7, q.z); o.rotation.set(0, q.ry + Math.PI / 4, 0); o.scale.set(q.d * 1.05, 1.4, q.w * 1.05); o.updateMatrix(); roofs.setMatrixAt(i, o.matrix); roofs.setColorAt(i, c.set(RC[i % 5]));
-      [-0.25, 0.25].forEach((k, j) => { o.position.set(q.x + Math.cos(q.ry) * (q.d / 2 + 0.02) + Math.sin(q.ry) * k * q.w, q.hgt * 0.55, q.z - Math.sin(q.ry) * (q.d / 2 + 0.02) + Math.cos(q.ry) * k * q.w); o.rotation.set(0, q.ry + Math.PI / 2, 0); o.scale.set(1, 1, 1); o.updateMatrix(); wins.setMatrixAt(i * 2 + j, o.matrix); }); });
-    [walls, roofs].forEach(m => { m.castShadow = true; m.receiveShadow = true; G.add(m); }); G.add(wins);
-    // 窗戶的顏色交給天色：白天是玻璃色，晚上亮成暖黃
-    const day = new THREE.Color('#9fb2c0'), lit = new THREE.Color('#ffd27a'); G.userData.wins = (k) => { winMat.color.copy(day).lerp(lit, k); };
-    // 海：村子再往西
+  // 山丘往西：沙灘、海，兩邊遠遠的山（只放景色，不放假的房子；以後村子真的蓋到這裡，看到的就是真的村子）
+  {
+    // 海
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(220, 520), new THREE.MeshToonMaterial({ color: '#8cc4d4', gradientMap: RAMP })); sea.rotation.x = -Math.PI / 2; sea.position.set(-250, 0.06, 40); sea.receiveShadow = true; G.add(sea);
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(14, 520), mat('#f2e2b4')); sand.rotation.x = -Math.PI / 2; sand.position.set(-136, 0.04, 40); G.add(sand);
     // 兩邊遠遠的山，把夕陽夾在中間
@@ -131,7 +121,7 @@ function makeHill(WALLS, ROUNDS) {
   let on = 0;
   const tick = (dt, n, glow) => { on += ((n >= 2 ? 1 : 0) - on) * Math.min(1, dt * 0.8); spG.visible = on > 0.01;
     if (spG.visible) SP.forEach(q => { q.ph = (q.ph + dt * q.sp) % 1; const y = 0.6 + q.ph * 2.6; q.s.position.set(Math.cos(q.a + q.ph * 2) * q.d, y, Math.sin(q.a + q.ph * 2) * q.d * 1.4); q.s.material.opacity = on * Math.sin(q.ph * Math.PI) * 0.9; });
-    G.userData.wins(glow); };
+  };
   const isView = (x, z) => Math.hypot(x - BX, z - BZ) < 1.4;
   return { G, h, SEATS, tick, isView, BENCH: { x: BX, z: BZ, f: BF }, info: () => ({ x: HC.x, z: HC.z, top: HH, bench: { x: BX, z: BZ, y: h(BX, BZ) }, spark: on }) };
 }

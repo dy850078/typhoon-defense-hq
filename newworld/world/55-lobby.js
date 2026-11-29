@@ -432,7 +432,7 @@ const LOBBY = TW ? (() => {
     BK.cast = keep[0]; BK.flat = keep[1]; BK.line = keep[2]; };
   setGarden(null);
   const W3 = (x, z, y) => ({ x, z: z + OZ, y });
-  const SPOTS = { mentor: W3(-8.6, -7.7, 2.6), mentorSeat: { x: -8.7, z: -10.4 + OZ, h: 0.47 }, gacha: W3(-9.35, 4.7, 3.5), seedbox: W3(25.5, 10.5, 1.5), plots: PLOTS_L.map(([x, z]) => W3(x, z, 1.7)), petBed: W3(21.6, 9.9, 0.26) };
+  const SPOTS = { mentor: W3(-8.6, -7.7, 2.6), mentorSeat: { x: -8.7, z: -10.4 + OZ, h: 0.47 }, gacha: W3(-9.35, 4.7, 3.5), seedbox: W3(25.5, 10.5, 1.5), plots: PLOTS_L.map(([x, z]) => W3(x, z, 1.7)), petBed: W3(21.6, 9.9, 0.26), games: { ...W3(11.4, -9.6, PH + 2.5), reach: 0.6 } };   // games：作戰角電視牆前面（小遊戲）
   // 地板高度：作戰角高一階，樓梯是斜的
   const floorY = (x, z) => { const lz = z - OZ; if (z > -40) return 0; if (x > 8 && lz < -3) return PH; if (x > 10 && x < 13 && lz < -0.6 && lz >= -3) return PH * (-0.6 - lz) / 2.4; return 0; };
   const ms = Math.round(performance.now() - T0);

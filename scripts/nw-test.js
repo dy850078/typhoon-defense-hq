@@ -53,7 +53,7 @@ async function main() {
     if (give) await post('/api/admin/newworld-give', { username: name, ...give }, { 'x-admin-token': ad.token });
     return { name, token: reg.token };
   };
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const open = async (acc, phone) => {
     const ctx = await browser.newContext(phone ? { ...devices['iPhone 13'] } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: Number(process.env.DSF) || 1 });
     const pg = await ctx.newPage(); pg.errors = [];
@@ -245,6 +245,183 @@ async function main() {
     ok(s2.pet.name === '可可' && s2.pet.kind === 'cat' && s2.pet.bond === b0 + 1 && s2.mode === 'sleep' && m && m.name === '可可', '重捏成貓、改名可可：感情和模式照舊，草坪上那一隻也跟著換');
     await nap(300); await api({ act: 'mode', mode: 'follow' }); await nap(300); ok((await api({ act: 'mode', mode: 'fly' })).error === '沒有這個模式', '不存在的模式會被擋');
     ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + [...new Set(pg.errors)].slice(0, 3).join(' / ') : '')); await pg.context().close();
+  };
+
+  // ---- 加到主畫面的小紙條：手機才有（等待畫面一張、設定裡一張），按「不用了」之後等待畫面不再出現 ----
+  const installT = async () => {
+    console.log('install'); const A = await account({ name: '阿裝', hair: 'bob' });
+    const pd = await open(A, false); ok(await pd.evaluate(() => !document.querySelector('.a2hs') && /manifest-nw/.test(document.querySelector('link[rel=manifest]').href)), '電腦版沒有小紙條；這一頁有自己的安裝設定'); await pd.context().close();
+    const m = await (await fetch(B + '/manifest-nw.webmanifest')).json(); ok(m.start_url === '/newworld.html' && m.icons.length === 4, '從新世界加的圖示直接開新世界');
+    const pg = await open(A, true), E = (fn, arg) => pg.evaluate(fn, arg);
+    ok(await E(() => { const g = document.querySelector('#gate .a2hs'), s = document.querySelector('#set-panel .a2hs'); return !!g && !!s && /加入主畫面/.test(g.textContent) && !!g.querySelector('.a2hs-x') && !s.querySelector('.a2hs-x') && g.querySelectorAll('img.a2hs-ic').length === 2; }), 'iPhone：等待畫面和設定裡各有一張，教「分享 → 加入主畫面」，圖示是手繪的');
+    await E(() => { document.getElementById('gate').hidden = false; }); await pg.waitForTimeout(300); await shot(pg, 'install-1-gate');
+    ok(await E(() => { const r = document.querySelector('#gate .a2hs').getBoundingClientRect(), n = document.querySelector('#gate .note').getBoundingClientRect(); return r.width > 200 && r.left >= 0 && r.right <= innerWidth && r.top >= n.bottom - 1; }), '等待畫面的小紙條排在卡片下面，沒有超出畫面');
+    await E(() => document.querySelector('#gate .a2hs-x').click()); ok(await E(() => !document.querySelector('#gate .a2hs') && localStorage.getItem('hq-a2hs-off') === '1'), '按「不用了」：收掉並記住');
+    await E(() => { document.getElementById('gate').hidden = true; }); await tap(pg, '#b-kit'); await pg.waitForTimeout(300); await tap(pg, '#b-set'); await pg.waitForTimeout(400);
+    ok(await E(() => { const s = document.querySelector('#set-panel .a2hs'), p = document.getElementById('set-panel').getBoundingClientRect(), r = s.getBoundingClientRect(); return !document.getElementById('set-panel').hidden && r.height > 30 && r.right <= p.right + 1 && r.bottom <= innerHeight; }), '設定面板裡還是找得到'); await shot(pg, 'install-2-settings');
+    await pg.reload({ waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => document.getElementById('gate').hidden && document.body.dataset.look === '1', null, { timeout: 120000 });
+    ok(await E(() => !document.querySelector('#gate .a2hs') && !!document.querySelector('#set-panel .a2hs')), '重新進來：等待畫面不再出現，設定裡還在');
+    ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.join(' / ') : '')); await pg.context().close();
+  };
+
+  // ---- 小樹屋語音：蓋一間、進去、兩邊接通、講話的圈圈、靜音、音量、離開、斷線（假的麥克風每秒嗶一聲） ----
+  const treeT = async () => {
+    console.log('tree');
+    const A = await account({ name: '阿樹', hair: 'bob' }), Bc = await account({ name: '阿屋', hair: 'short' });
+    const pa = await open(A, false), pb = await open(Bc, true), nap = (ms) => new Promise(r => setTimeout(r, ms));
+    const dbg = (pg) => pg.evaluate(() => NW_VOICE.debug()), toast = (pg) => pg.evaluate(() => document.getElementById('toast').textContent);
+    const until = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 20000 }).then(() => true, () => false);
+    await pa.evaluate(() => { try { localStorage.removeItem('hq-tree-vols'); localStorage.removeItem('hq-tree-master'); } catch (e) {} });
+    ok(await pa.evaluate(() => !!document.getElementById('b-tree') && document.getElementById('tree-cap').hidden), '右上有「小樹屋」按鈕，還沒進屋沒有膠囊');
+    await tap(pa, '#b-tree'); await pa.waitForTimeout(500);
+    ok(await pa.evaluate(() => NW_UI.cur() === 'tree' && !!document.querySelector('#panel .tr-empty') && !!document.getElementById('tree-name')), '按下去：打開小樹屋面板，沒有屋子的時候有說明和蓋一間');
+    await shot(pa, 'tree-1-empty');
+    await pa.evaluate(() => { document.getElementById('tree-name').value = '午休聊天'; document.querySelector('#panel .tr-new .opt').click(); });
+    ok(await until(pa, () => NW_VOICE.inTree()), '蓋一間：自己直接住進去');
+    await pa.waitForTimeout(500);
+    ok(await pa.evaluate(() => { const c = document.getElementById('tree-cap'); return !c.hidden && /午休聊天/.test(c.textContent) && !!document.getElementById('tree-mic') && !!document.getElementById('tree-leave') && document.getElementById('b-tree').classList.contains('on'); }), '進屋之後右上出現膠囊：屋名、麥克風、離開');
+    ok(await pa.evaluate(() => { const c = document.querySelector('#panel .tr-card.here'); return !!c && /午休聊天/.test(c.textContent) && /1\/8/.test(c.textContent) && /（你）/.test(c.textContent) && !!document.querySelector('#panel .tr-master input[type=range]'); }), '面板：自己那間標出來，有人數和整體音量');
+    ok(await until(pb, () => NW_VOICE.debug().trees.length === 1 && document.querySelectorAll('.nw-name img.nw-mic:not([hidden])').length === 1), '別人：看得到這間屋子，屋裡的人名字後面有麥克風');
+    await tap(pb, '#b-kit'); await pb.waitForTimeout(300); await tap(pb, '#b-tree'); await pb.waitForTimeout(600);
+    ok(await pb.evaluate(() => { const c = document.querySelector('#panel .tr-card'); return !!c && /午休聊天/.test(c.textContent) && /進去/.test(c.querySelector('.tr-head .opt').textContent); }), '手機：清單上有這間，可以按「進去」');
+    await pb.evaluate(() => document.querySelector('#panel .tr-card .tr-head .opt').click());
+    ok(await until(pb, () => NW_VOICE.inTree()), '進去別人的屋子');
+    const linked = (pg) => until(pg, () => { const d = NW_VOICE.debug(); return d.peers.length === 1 && d.peers[0].state === 'connected' && d.peers[0].heard; }, null, 30000);
+    ok(await linked(pa) && await linked(pb), '兩邊的語音接通了，也收到對方的聲音');
+    ok(await until(pa, () => NW_VOICE.debug().everTalk, null, 15000), '有人講話：算得出誰在講');
+    ok(await pa.waitForFunction(() => !!document.querySelector('.nw-name img.nw-mic.talk'), null, { timeout: 20000, polling: 40 }).then(() => true, () => false), '講話的人名字後面的麥克風有一圈一圈的綠色');
+    ok(await pa.evaluate(() => { const li = document.querySelectorAll('#panel .tr-card.here .tr-mem'); return li.length === 2 && !!document.querySelector('#panel .tr-mem:not(.me) .tr-st.ok') && !!document.querySelector('#panel .tr-mem:not(.me) input[type=range]') && !document.querySelector('#panel .tr-mem.me input[type=range]'); }), '面板：兩個人，對方有「已接通」和自己的音量條');
+    await pa.waitForTimeout(400); await shot(pa, 'tree-2-room'); await shot(pb, 'tree-phone-2-room');
+    await tap(pb, '[data-shut], #panel h2 button'); await pb.evaluate(() => NW_UI.close()); await pb.waitForTimeout(400);
+    ok(await pb.evaluate(() => { const c = document.getElementById('tree-cap').getBoundingClientRect(), k = document.getElementById('b-kit').getBoundingClientRect(); return c.width > 100 && c.right <= innerWidth && c.left >= 0 && c.top >= k.bottom - 2; }), '手機：膠囊在工具包下面，沒有超出畫面');
+    await shot(pb, 'tree-phone-3-capsule');
+    // 音量：對方 50%，整體 150%
+    const gain = await pa.evaluate(() => { const set = (q, v) => { const r = document.querySelector(q); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); };
+      set('#panel .tr-mem:not(.me) input[type=range]', 50); set('#panel .tr-master input[type=range]', 150); return { vols: JSON.parse(localStorage.getItem('hq-tree-vols')), master: localStorage.getItem('hq-tree-master') }; });
+    ok(gain.master === '150' && gain.vols['@' + Bc.name] === 50, '音量：每個人一條、整體一條，記在這台裝置上');
+    // 靜音：自己膠囊變、別人看得到
+    await tap(pa, '#tree-mic'); await pa.waitForTimeout(300);
+    ok((await dbg(pa)).muted && await pa.evaluate(() => document.getElementById('tree-mic').classList.contains('off') && document.getElementById('tree-sw').classList.contains('off') && !document.getElementById('tree-sw').textContent && document.getElementById('tree-sw').getBoundingClientRect().width <= 40), '按膠囊上的麥克風：靜音，面板上的開關跟著變');
+    ok(await until(pb, () => NW_VOICE.debug().trees[0].members.some(m => m.muted)), '別人知道你靜音了');
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return !d.talking.some(id => id !== NW_VOICE.debug().peers[0].id ? false : true); }, null, 8000), '靜音之後對方聽不到你，講話的圈圈停了');
+    await shot(pa, 'tree-3-muted');
+    await tap(pa, '#tree-mic'); await pa.waitForTimeout(300); ok(!(await dbg(pa)).muted, '再按一次：打開麥克風');
+    // 換屋：阿屋自己蓋一間搬過去
+    await tap(pb, '#b-tree'); await pb.waitForTimeout(500);
+    await pb.evaluate(() => { document.querySelector('#panel .tr-new .opt').click(); });
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return d.trees.length === 2 && d.peers.length === 0 && d.tree !== d.trees[0].id; }), '在屋裡蓋一間新的：搬過去，跟舊屋的人斷線');
+    ok(await until(pa, () => NW_VOICE.debug().peers.length === 0), '留在舊屋的人也跟他斷線了');
+    // 搬回來，然後屋主直接關掉分頁
+    await pb.evaluate(() => { const c = [].find.call(document.querySelectorAll('#panel .tr-card'), (x) => !x.classList.contains('here')); c.querySelector('.tr-head .opt').click(); });
+    ok(await linked(pb), '再進原本那間：重新接通');
+    ok(await until(pb, () => NW_VOICE.debug().trees.length === 1), '沒人的屋子自動拆掉');
+    await pa.context().close();
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return d.trees.length === 1 && d.trees[0].members.length === 1 && d.peers.length === 0 && /阿屋/.test(d.trees[0].ownerName); }), '屋主斷線：屋子留著，屋主換成還在的人');
+    await tap(pb, '#tree-leave');
+    ok(await until(pb, () => { const d = NW_VOICE.debug(); return !d.tree && d.trees.length === 0 && document.getElementById('tree-cap').hidden && !document.querySelector('.nw-name img.nw-mic:not([hidden])'); }), '按「離開」：膠囊和麥克風記號都收掉，屋子拆掉');
+    ok(!pb.errors.length, '沒有頁面錯誤' + (pb.errors.length ? '：' + pb.errors.join(' / ') : '')); await pb.context().close();
+  };
+
+  // ---- 電視牆小遊戲：你畫我猜（主持、出題、畫、猜、記分）、金曲猜歌王（歌手和歌名分開猜）、搶主持棒投票 ----
+  const gamesT = async () => {
+    console.log('games');
+    const A = await account({ name: '阿畫', hair: 'bob' }), Bc = await account({ name: '阿猜', hair: 'short' });
+    const pa = await open(A, false), pb = await open(Bc, true);
+    const until = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 20000 }).then(() => true, () => false);
+    const toast = (pg) => pg.evaluate(() => document.getElementById('toast').textContent), dbg = (pg) => pg.evaluate(() => NW_GAME.debug());
+    const logOf = (pg, k) => pg.evaluate((k) => document.getElementById(k + '-log').textContent, k);
+    const say = (pg, k, t) => pg.evaluate(([k, t]) => { const i = document.getElementById(k + '-guess'); i.value = t; i.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }, [k, t]);
+    const SPOT = [11.4, -64.6];
+    // 不在大廳不能玩
+    await pb.evaluate(() => NW_GAME.open()); await pb.waitForTimeout(600);
+    ok(!(await pb.evaluate(() => NW_GAME.isOpen())) && /電視牆/.test(await toast(pb)), '不在大廳：打不開，會說要到電視牆前面');
+    await NW(pa, ([x, z]) => HQ_NEWWORLD.debugPlace(x, z), SPOT); await pa.waitForTimeout(900);
+    ok(await until(pa, () => HQ_NEWWORLD.near() === 'games', null, 30000), '走到作戰角的電視牆前面：出現「小遊戲」紙條');
+    await pa.waitForTimeout(400); await shot(pa, 'games-0-wall');
+    await pa.click('.nw-hint').catch(() => {}); 
+    ok(await until(pa, () => NW_GAME.isOpen() && !document.getElementById('nw-games').hidden && !document.getElementById('draw-pan').hidden), '按紙條：打開小遊戲，先是你畫我猜');
+    ok(/還沒有主持人/.test(await pa.evaluate(() => document.querySelector('#draw-pan .gm-info').textContent)), '沒有主持人的時候有說明');
+    await tap(pa, '#draw-claim'); ok(await until(pa, () => document.getElementById('draw-pan').classList.contains('is-host')), '按「當主持人」：拿到主持棒，出現畫筆工具和出題欄');
+    await pa.evaluate(() => { const i = document.getElementById('draw-answer'); i.value = '蘋果'; i.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+    ok(await until(pa, () => NW_GAME.debug().draw.state.playing && document.getElementById('draw-pan').classList.contains('can-paint')), '出題：開始之後才能畫');
+    const box = await pa.evaluate(() => { const r = document.getElementById('draw-cv').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const P = (u, v) => [box.x + box.w * u, box.y + box.h * v];
+    await pa.mouse.move(...P(0.3, 0.5)); await pa.mouse.down(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2; await pa.mouse.move(...P(0.5 + Math.cos(a + Math.PI) * 0.2, 0.5 + Math.sin(a + Math.PI) * 0.26)); } await pa.mouse.up();
+    await tap(pa, '#draw-pan .gm-sw:nth-child(5)'); await pa.mouse.move(...P(0.5, 0.26)); await pa.mouse.down(); await pa.mouse.move(...P(0.53, 0.18)); await pa.mouse.move(...P(0.58, 0.13)); await pa.mouse.up();
+    await tap(pa, '#draw-pan [data-tool=rect]'); await pa.mouse.move(...P(0.1, 0.8)); await pa.mouse.down(); await pa.mouse.move(...P(0.9, 0.92)); await pa.mouse.up(); await pa.waitForTimeout(400);
+    const n1 = (await dbg(pa)).draw.strokes; ok(n1 >= 3, '主持人可以畫：筆刷、換顏色、矩形（' + n1 + ' 筆）');
+    // 另一個人（手機）進來
+    await NW(pb, ([x, z]) => HQ_NEWWORLD.debugPlace(x, z), SPOT); await pb.waitForTimeout(900); await until(pb, () => HQ_NEWWORLD.near() === 'games', null, 30000);
+    await pb.evaluate(() => NW_GAME.open());
+    ok(await until(pb, () => NW_GAME.isOpen() && NW_GAME.debug().draw.strokes > 0), '後來進來的人看得到已經畫好的圖');
+    ok(await pb.evaluate(() => { const p = document.getElementById('draw-pan'); return !p.classList.contains('is-host') && getComputedStyle(p.querySelector('.gm-tools')).display === 'none' && /2 個字/.test(p.querySelector('.gm-info').textContent) && /2 個字/.test(document.getElementById('draw-guess').placeholder); }), '猜的人：沒有畫筆工具，看得到答案有幾個字');
+    ok(await pb.evaluate(() => { const g = document.getElementById('nw-games').getBoundingClientRect(), c = document.getElementById('draw-cv').getBoundingClientRect(); return g.left >= 0 && g.right <= innerWidth && g.bottom <= innerHeight && c.width > 250 && c.right <= innerWidth; }), '手機：遊戲畫面和畫布都在畫面裡');
+    await say(pb, 'draw', '香蕉'); ok(await until(pa, () => /阿猜：香蕉/.test(document.getElementById('draw-log').textContent)), '猜錯：大家看得到猜的字');
+    await pa.waitForTimeout(300); await shot(pa, 'games-1-draw-host'); await shot(pb, 'games-phone-1-draw-guess');
+    await pb.waitForTimeout(700); await say(pb, 'draw', '蘋果');
+    ok(await until(pb, () => /猜對了/.test(document.getElementById('toast').textContent)), '猜對：有提示');
+    ok(await until(pa, () => { const d = NW_GAME.debug().draw.state; return !d.playing && d.scores.length === 1 && d.scores[0].name === '阿猜' && d.scores[0].pts === 1; }), '記分板加 1 分，大家都猜對就結束這一題');
+    const lg = await logOf(pa, 'draw'); ok(/答案是「蘋果」/.test(lg) && !/蘋果/.test(lg.split('答案是')[0].replace(/阿猜 猜對了/, '')), '結束才公布答案');
+    ok(!/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(lg + await logOf(pb, 'draw')), '遊戲紀錄裡沒有表情符號');
+    // 搶主持棒：過半同意才換人
+    await tap(pb, '#draw-claim'); ok(await until(pa, () => !document.querySelector('#draw-pan .gm-vote').hidden && /阿猜 想搶主持棒（1 \/ 2/.test(document.querySelector('#draw-pan .gm-vote').textContent)), '有主持人的時候搶主持棒：開始投票');
+    await pa.waitForTimeout(300); await shot(pa, 'games-2-vote');
+    await tap(pa, '#draw-pan .gm-vote button'); ok(await until(pb, () => document.getElementById('draw-pan').classList.contains('is-host')), '過半同意：主持棒換人');
+    // 金曲猜歌王
+    await tap(pb, '#nw-games [data-game=song]'); await tap(pa, '#nw-games [data-game=song]');
+    ok(await until(pa, () => !document.getElementById('song-pan').hidden && NW_GAME.debug().song.state && NW_GAME.debug().song.state.members.length === 2), '切到金曲猜歌王：兩個人都在');
+    ok(await until(pa, () => NW_GAME.debug().draw.state === null), '切走就離開你畫我猜');
+    await tap(pa, '#song-claim'); await until(pa, () => document.getElementById('song-pan').classList.contains('is-host'));
+    await pa.evaluate(() => { const v = (id, t) => { document.getElementById(id).value = t; }; v('song-singer', '周杰倫'); v('song-title', '晴天'); v('song-goal', '1'); v('song-singer-pts', '3,2,1'); v('song-title-pts', '2'); document.getElementById('song-start').click(); });
+    ok(await until(pb, () => { const s = NW_GAME.debug().song.state; return s.playing && s.singerLen === 3 && s.titleLen === 2 && /＿＿＿（3 個字）/.test(document.getElementById('song-singer-slot').textContent); }), '出題：猜的人看到歌手和歌名各幾個字');
+    ok(await pa.evaluate(() => document.getElementById('song-singer-slot').textContent === '周杰倫' && document.getElementById('song-title-slot').textContent === '晴天'), '主持人自己看得到答案');
+    await say(pa, 'song', '是周杰倫啦'); await pa.waitForTimeout(400); ok(/不能說出答案/.test(await toast(pa)), '主持人不能把答案講出來');
+    await say(pb, 'song', '周杰倫'); ok(await until(pb, () => /歌手答對了/.test(document.getElementById('toast').textContent) && document.getElementById('song-singer-slot').parentNode.classList.contains('got')), '先猜對歌手：歌手那格打勾，再猜歌名');
+    await pb.waitForTimeout(300); await shot(pb, 'games-phone-3-song'); await shot(pa, 'games-3-song-host');
+    await pb.waitForTimeout(500); await say(pb, 'song', '晴天');
+    ok(await until(pa, () => { const s = NW_GAME.debug().song.state; return !s.playing && s.scores[0] && s.scores[0].name === '阿猜' && s.scores[0].pts === 5; }), '歌名也猜對：照名次給分（3＋2），達標就結束');
+    ok(/答案是「周杰倫－晴天」/.test(await logOf(pb, 'song')), '結束公布歌手和歌名');
+    // 關掉就離開
+    await tap(pb, '#nw-games .gm-x'); ok(await until(pa, () => NW_GAME.debug().song.state.members.length === 1) && !(await pb.evaluate(() => NW_GAME.isOpen())), '按「關掉」：離開遊戲，別人的名單少一個');
+    await pa.keyboard.press('Escape'); ok(await until(pa, () => !NW_GAME.isOpen() && document.getElementById('nw-games').hidden), '按 Esc 也可以關');
+    ok(!pa.errors.length && !pb.errors.length, '沒有頁面錯誤' + (pa.errors.concat(pb.errors).length ? '：' + pa.errors.concat(pb.errors).join(' / ') : ''));
+    await pa.context().close(); await pb.context().close();
+  };
+
+  // ---- 介面巡檢：把每一張面板都打開截一張圖（電腦和手機各一輪），不檢查對錯，給人看整體比例和風格用 ----
+  const audit = async (phone) => {
+    const tag = phone ? 'audit-phone' : 'audit'; console.log(tag);
+    const a = await account({ name: '巡檢員', hair: 'bob' }, true, { inv: { gachaTicket: 12, seedTomato: 2, gemRuby: 1, bento: 3 }, pet: { kind: 'cat', name: '麻糬', fur: '#f0a456', pattern: 'mackerel', white: 'socks' } });
+    const pg = await open(a, phone), E = (fn, arg) => pg.evaluate(fn, arg), nap = (ms) => pg.waitForTimeout(ms);
+    if (process.env.AUDIT_CSS) await pg.addStyleTag({ content: fs.readFileSync(process.env.AUDIT_CSS, 'utf8') });   // 試新樣式用：不改程式，先看套上去的樣子
+    const only = process.env.AUDIT_ONLY ? new RegExp(process.env.AUDIT_ONLY) : null;
+    await E(() => { const NW = HQ_NEWWORLD, real = NW.near; try { NW.near = () => (window.__near != null ? window.__near : real()); } catch (e) {} });   // 面板走遠會自己收，巡檢時假裝一直站在旁邊
+    const snap = async (name, fn, arg, wait) => { try { await E(fn, arg); await nap(wait || 900); if (!only || only.test(name)) await shot(pg, tag + '-' + name); } catch (e) { console.log('  略過 ' + name + '：' + e.message.split('\n')[0]); } };
+    await snap('00-hud', () => {});
+    if (phone) await snap('01-kit', () => document.getElementById('b-kit').click());
+    await snap('02-set', () => document.getElementById('b-set').click());
+    await snap('03-test', () => document.getElementById('b-test').click());
+    await snap('04-dress', () => document.getElementById('b-dress').click());
+    await snap('05-class', () => { document.getElementById('b-dress').click(); NW_SK.openClass(); });
+    await snap('06-book', () => NW_SK.openBook());
+    await snap('07-quest', () => NW_SK.openQuest());
+    await snap('08-gear', () => { NW_SK.close(); NW_UI.open('gear', null, true); }, null, 1500);
+    await snap('09-bag', () => NW_UI.open('bag', null, true), null, 1500);
+    await snap('10-pet', () => NW_UI.open('pet', null, true), null, 1500);
+    await snap('11-juke', () => NW_UI.open('juke', null, true), null, 1500);
+    await snap('12-tree', () => { NW_UI.close(); NW_VOICE.open(); }, null, 1200);
+    await snap('13-tree-in', () => { document.getElementById('tree-name').value = '巡檢'; document.querySelector('#panel .tr-new .opt').click(); }, null, 9000);
+    for (const k of ['gacha', 'seedbox', 'petcare', 'well']) await snap('2-' + k, (k) => { window.__near = k; NW_UI.open(k, {}); }, k, 2200);
+    await snap('2-plot', () => { window.__near = 'plot'; NW_UI.open('plot', { i: 0 }); }, null, 2000);
+    await snap('3-wish-new', () => { window.__near = 'well'; NW_UI.open('well', {}); setTimeout(() => { const b = [].find.call(document.querySelectorAll('#panel button'), (x) => /許願|寫/.test(x.textContent)); if (b) b.click(); }, 1200); }, null, 2600);
+    await E(() => { NW_UI.close(); NW_VOICE.leave(); window.__near = null; HQ_NEWWORLD.debugPlace(11.4, -64.6); }); await nap(1500);
+    await snap('4-games-draw', () => NW_GAME.open(), null, 1500);
+    await snap('4-games-draw-host', () => document.getElementById('draw-claim').click(), null, 1200);
+    await snap('4-games-song-host', () => { document.querySelector('#nw-games [data-game=song]').click(); setTimeout(() => document.getElementById('song-claim').click(), 700); }, null, 1800);
+    await snap('5-chat', () => { NW_GAME.close(); document.getElementById('chat-tab').click(); }, null, 900);
+    await snap('5-emotes', () => document.getElementById('b-emote').click());
+    await snap('5-acts', () => document.getElementById('b-act').click());
+    if (pg.errors.length) console.log('  頁面錯誤：' + pg.errors.join(' / ')); await pg.context().close();
   };
 
   // ---- 點唱機：唱盤（黑膠、唱臂、音量）、點歌和排隊、投票切歌、角落的小唱片（模擬器連不到 YouTube，播放狀態用 debug 模擬） ----
@@ -1324,7 +1501,11 @@ async function main() {
   if (want === 'all' || want === 'petlawn') await petlawn(false);
   if (want === 'petlawn-phone') await petlawn(true);
   if (want === 'all' || want === 'juke') await jukeT(false);
+  if (want === 'audit') { await audit(false); await audit(true); }
+  if (want === 'all' || want === 'tree') await treeT();
+  if (want === 'all' || want === 'games') await gamesT();
   if (want === 'juke-phone') await jukeT(true);
+  if (want === 'all' || want === 'install') await installT();
   if (want === 'all' || want === 'wishes') await wishesT(false);
   if (want === 'wishes-phone') await wishesT(true);
   if (want === 'all' || want === 'multi') await multi();

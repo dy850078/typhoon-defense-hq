@@ -431,7 +431,7 @@ const NW = (() => {
     { const want = HILL && ME && S.ctrl === 'me' && ACT.pose === 'sit' && !S.lob && HILL.isView(ME.x, ME.z) ? 1 : 0; S.vw += (want - S.vw) * Math.min(1, dt * (want ? 0.9 : 2.2));
       if (S.vw > 0.002) { const e = S.vw * S.vw * (3 - 2 * S.vw), Bn = HILL.BENCH, f = Bn.f, fx = Math.sin(f), fz = Math.cos(f), y0 = ME.y, cx = Bn.x + fx * 0.2, cz = Bn.z + fz * 0.2,   // 對著長椅中間，兩個人一起坐都拍得到
         bk = 13 * far, up = 5 + (far - 1) * 2.5;   // 手機直拿：退遠一點，人才不會擋住半個畫面
-        camera.position.lerp(bp0.set(cx - fx * bk, y0 + up, cz - fz * bk), e); VLOOK.copy(S.camT).lerp(bp0.set(cx + fx * 40, y0 + 0.2, cz + fz * 40), e); camera.lookAt(VLOOK); } }
+        camera.position.lerp(bp0.set(cx - fx * bk, y0 + up, cz - fz * bk), e); VLOOK.copy(S.camT).lerp(bp0.set(cx + fx * 40, y0 - 1.6, cz + fz * 40), e); camera.lookAt(VLOOK); } }
     tickOcc(dt);
     if (S.dbgCam) { const d = S.dbgCam; camera.position.set(ME.x + Math.sin(d.ang) * d.dist, d.hgt, ME.z + Math.cos(d.ang) * d.dist); camera.lookAt(ME.x, d.look ?? 1.1, ME.z); }   // 測試截圖用的近鏡頭
     camera.updateMatrixWorld(); if (!NEAR) nearIt = null;
@@ -440,7 +440,7 @@ const NW = (() => {
     placeNpcs();
     if (MYTAG) placeTag(MYTAG, ME.x, ME.z, ME.y + TAG_UP(ME.c));
     { const fx = S.ctrl === 'me' ? ME.x : S.x, fz = S.ctrl === 'me' ? ME.z : S.z; SKY3.tick(dt, camera, S.lob, S.vw); const L = SKY3.light; sun.position.set(fx + L.x * 31, L.y * 31, fz + L.z * 31); sun.target.position.set(fx, 0, fz);
-      if (HILL) { let n = 0; const B = HILL.BENCH, near = (x, z) => Math.hypot(x - B.x, z - B.z) < 1.4; if (ME && S.ctrl === 'me' && ACT.pose === 'sit' && near(ME.x, ME.z)) n++; OTH.forEach(o => { if (POSE_OF[o.p] === 'sit' && near(o.x, o.z)) n++; }); HILL.tick(dt, n, SKY3.cur.glow); } }
+      if (HILL) { let n = 0; const B = HILL.BENCH, near = (x, z) => Math.hypot(x - B.x, z - B.z) < 1.4; if (ME && S.ctrl === 'me' && ACT.pose === 'sit' && near(ME.x, ME.z)) n++; OTH.forEach(o => { if (POSE_OF[o.p] === 'sit' && near(o.x, o.z)) n++; }); HILL.tick(dt, n, SKY3.cur); } }
     // --- 念力：海浪狀的光帶 ---
     scene.updateMatrixWorld(true);
     const hp = WK.hand.getWorldPosition(new V3()), hh = A.heart.getWorldPosition(new V3()).add(new V3(0, 0, 0.7).applyAxisAngle(new V3(0, 1, 0), S.face)), mid = new V3();

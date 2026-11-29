@@ -70,7 +70,7 @@ function makeSky() {
     dome.position.copy(cam.position); U.top.value.copy(cur.top); U.hor.value.copy(cur.hor); U.sd.value.copy(dir); U.sc.value.copy(cur.disc); U.sg.value = Math.max(0, 1 - cur.el / 0.5) * (1 - cur.star);
     disc.position.copy(dir).multiplyScalar(170); disc.lookAt(0, 0, 0); disc.material.color.copy(cur.disc); halo.position.copy(disc.position); halo.material.color.copy(tmp.copy(cur.disc)); halo.material.opacity = 0.35 + 0.35 * (1 - Math.min(1, cur.el / 0.6));
     stars.material.opacity = cur.star; stars.visible = cur.star > 0.01;
-    scene.fog.color.copy(cur.hor); scene.fog.near = 130 + (40 - 130) * view; scene.fog.far = 270 + (150 - 270) * view;
+    scene.fog.color.copy(cur.hor); scene.fog.near = 130 + (90 - 130) * view; scene.fog.far = 270 + (320 - 270) * view; { const f = Math.round(200 + 700 * view); if (camera.far !== f) { camera.far = f; camera.updateProjectionMatrix(); } }   // 坐在山丘上：看得到很遠的海平線
     const gl = lob ? 0 : cur.glow; SKY_GLOWS.forEach(s => { s.visible = gl > 0.02; s.material.opacity = gl * s.max; });
     if (!lob) scene.background = null;
     return t;
@@ -80,7 +80,7 @@ function makeSky() {
 
 // ---- 看夕陽的小山丘：前院最西邊，一張長椅面向西邊；往西看是海和遠山，太陽從那裡落下 ----
 function makeHill(WALLS, ROUNDS) {
-  const HC = { x: -58, z: 36 }, R = 13, HH = 4.6, G = new THREE.Group(); scene.add(G);
+  const HC = { x: -60, z: 42 }, R = 20, HH = 10, G = new THREE.Group(); scene.add(G);
   const h = (x, z) => { const d = Math.hypot(x - HC.x, z - HC.z); if (d >= R) return 0; const u = 1 - d / R; return HH * u * u * (3 - 2 * u); };
   // 山丘本體：一塊隆起的草地，貼圖跟地面對齊，邊緣看不出接縫
   { const L = R * 2 + 2, geo = new THREE.PlaneGeometry(L, L, 48, 48); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position;
@@ -88,7 +88,7 @@ function makeHill(WALLS, ROUNDS) {
     const fm = A.floor.material, m = fm.clone(); if (fm.map) { m.map = fm.map.clone(); m.map.repeat.set(L / 7, L / 7); m.map.offset.set(((HC.x - L / 2 + 200) / 7) % 1, ((200 - HC.z - L / 2) / 7) % 1); m.map.needsUpdate = true; }
     const hill = new THREE.Mesh(geo, m); hill.position.set(HC.x, 0.012, HC.z); hill.receiveShadow = true; hill.castShadow = true; G.add(hill); }
   // 長椅：在山頂偏西一點，面向西邊（夕陽那一邊）
-  const SEATS = [], BX = HC.x - 1.6, BZ = HC.z, BF = -Math.PI / 2;
+  let GLINT = null, SEA = null; const SEA0 = new THREE.Color('#4f93c0'), SEAC = new THREE.Color(); const SEATS = [], BX = HC.x - 1.6, BZ = HC.z, BF = -Math.PI / 2;
   { const g = new THREE.Group(), WOOD = '#c98a52'; g.position.set(BX, h(BX, BZ), BZ); g.rotation.y = BF; G.add(g);
     part(g, new THREE.BoxGeometry(2.3, 0.12, 0.72), '#d79a61', { pos: [0, 0.55, 0], line: 0.022 });
     part(g, new THREE.BoxGeometry(2.3, 0.5, 0.1), WOOD, { pos: [0, 1.0, -0.36], rot: [-0.12, 0, 0], line: 0.022 });
@@ -102,24 +102,34 @@ function makeHill(WALLS, ROUNDS) {
   ROUNDS.push({ x: HC.x - 3, z: HC.z + 7.5, r: 0.75 }, { x: HC.x + 4.5, z: HC.z + 3.2, r: 0.6 }, { x: HC.x - 3.4, z: HC.z - 4.6, r: 0.45 });
   { const r = rnd(808); lift(() => { for (let i = 0; i < 26; i++) { const a = r() * Math.PI * 2, d = 2 + r() * 8; flower(HC.x + Math.cos(a) * d, HC.z + Math.sin(a) * d); } }); }
   // 往山丘的踏腳石：從前院的小路那邊一路排過來
-  { const r = rnd(41), list = []; for (let i = 0; i <= 14; i++) { const k = i / 14, x = -14 + (HC.x + 9 - -14) * k + (r() - 0.5) * 1.2, z = 28 + (HC.z + 1 - 28) * k + Math.sin(k * 3) * 2.5; list.push([x, z]); }
+  { const r = rnd(41), list = []; for (let i = 0; i <= 14; i++) { const k = i / 14, x = -14 + (HC.x + 17 - -14) * k + (r() - 0.5) * 1.2, z = 28 + (HC.z - 2 - 28) * k + Math.sin(k * 3) * 2.5; list.push([x, z]); }
     const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.78, 0.07, 9), mat('#e9dcb8'), list.length), o = new THREE.Object3D();
     list.forEach(([x, z], i) => { o.position.set(x, 0.035 + h(x, z), z); o.rotation.set(0, r() * 3, 0); o.scale.set(0.7 + r() * 0.3, 1, 0.55 + r() * 0.25); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
     im.receiveShadow = true; G.add(im); }
   // 山丘往西：沙灘、海，兩邊遠遠的山（只放景色，不放假的房子；以後村子真的蓋到這裡，看到的就是真的村子）
   {
-    // 海
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(220, 520), new THREE.MeshToonMaterial({ color: '#8cc4d4', gradientMap: RAMP })); sea.rotation.x = -Math.PI / 2; sea.position.set(-250, 0.06, 40); sea.receiveShadow = true; G.add(sea);
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(14, 520), mat('#f2e2b4')); sand.rotation.x = -Math.PI / 2; sand.position.set(-136, 0.04, 40); G.add(sand);
-    // 兩邊遠遠的山，把夕陽夾在中間
-    [[-185, -60, 50, 20, 40, '#9fbf63'], [-195, 135, 56, 22, 44, '#a9c267'], [-215, -20, 30, 10, 26, '#8fae5a']].forEach(([x, z, sx, sy, sz, col]) => { const m = new THREE.Mesh(sph(1, 24, 12), mat(col)); m.position.set(x, 0, z); m.scale.set(sx, sy, sz); G.add(m); }); }
+    // 海：淡淡的浪紋
+    const WAVES = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), r = rnd(91); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 256);
+      x.lineCap = 'round'; for (let i = 0; i < 70; i++) { const y = r() * 256, x0 = r() * 256, w = 10 + r() * 40; x.strokeStyle = r() < 0.5 ? 'rgba(40,80,120,0.16)' : 'rgba(255,255,255,0.9)'; x.lineWidth = 1.5 + r() * 2; x.beginPath(); x.moveTo(x0, y); x.quadraticCurveTo(x0 + w / 2, y - 3, x0 + w, y); x.stroke(); }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(900 / 14, 1400 / 14); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 1400), new THREE.MeshBasicMaterial({ color: '#5a9cc4', map: WAVES, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); sea.rotation.x = -Math.PI / 2; sea.position.set(-556, 0.22, 40); SEA = sea; sea.receiveShadow = true; G.add(sea);   // 一路鋪到地平線，不吃霧：海和天在遠方接成一條線
+    const sand = new THREE.Mesh(new THREE.PlaneGeometry(14, 520), mat('#f2e2b4')); sand.rotation.x = -Math.PI / 2; sand.position.set(-100, 0.26, 40); G.add(sand);
+    // 海面上往太陽那邊的一條碎光（傍晚最亮）
+    const gt = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 512; const x = c.getContext('2d'), r = rnd(55); x.fillStyle = '#000'; x.fillRect(0, 0, 64, 512);
+      for (let i = 0; i < 260; i++) { const y = r() * 512, w = 4 + r() * 22 * (1 - Math.abs(r() - 0.5)), a = 0.35 + r() * 0.65; x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(32 - w / 2 + (r() - 0.5) * 30 * (y / 512), y, w, 1 + r() * 2); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    GLINT = new THREE.Mesh(new THREE.PlaneGeometry(26, 520), new THREE.MeshBasicMaterial({ map: gt, color: '#ffb070', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+    GLINT.rotation.set(-Math.PI / 2, 0, Math.PI / 2); GLINT.position.set(-366, 0.6, BZ); G.add(GLINT);
+    // 兩邊遠遠的山，把海和夕陽夾在中間
+    [[-175, -95, 50, 20, 40, '#9fbf63'], [-185, 185, 56, 22, 44, '#a9c267']].forEach(([x, z, sx, sy, sz, col]) => { const m = new THREE.Mesh(sph(1, 24, 12), mat(col)); m.position.set(x, 0, z); m.scale.set(sx, sy, sz); G.add(m); }); }
   // 兩個人以上一起坐在這張長椅上：身邊慢慢飄起小光點
   const SP = [], spG = new THREE.Group(); G.add(spG);
   { const r = rnd(7); for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: i % 3 ? '#ffe79a' : '#ffc4d8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     s.scale.setScalar(0.35 + r() * 0.25); spG.add(s); SP.push({ s, a: r() * Math.PI * 2, d: 0.6 + r() * 1.6, ph: r(), sp: 0.12 + r() * 0.1 }); } }
   spG.position.set(BX + 0.3, h(BX, BZ), BZ);
   let on = 0;
-  const tick = (dt, n, glow) => { on += ((n >= 2 ? 1 : 0) - on) * Math.min(1, dt * 0.8); spG.visible = on > 0.01;
+  const tick = (dt, n, sky) => { if (SEA && sky) SEA.material.color.copy(SEAC.copy(SEA0).lerp(sky.top, 0.3).lerp(sky.hor, 0.12).multiplyScalar(0.45 + 0.55 * Math.min(1, sky.hi / 1.9) * Math.min(1, 0.4 + sky.si / 1.8)));   // 海的顏色跟著天色
+    if (GLINT && sky) { GLINT.material.color.copy(sky.disc); GLINT.material.opacity = Math.max(0, 1 - Math.abs(sky.el - 0.12) / 0.45) * (1 - sky.star * 0.85) * 0.9; } on += ((n >= 2 ? 1 : 0) - on) * Math.min(1, dt * 0.8); spG.visible = on > 0.01;
     if (spG.visible) SP.forEach(q => { q.ph = (q.ph + dt * q.sp) % 1; const y = 0.6 + q.ph * 2.6; q.s.position.set(Math.cos(q.a + q.ph * 2) * q.d, y, Math.sin(q.a + q.ph * 2) * q.d * 1.4); q.s.material.opacity = on * Math.sin(q.ph * Math.PI) * 0.9; });
   };
   const isView = (x, z) => Math.hypot(x - BX, z - BZ) < 1.4;

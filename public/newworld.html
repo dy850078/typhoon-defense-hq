@@ -325,6 +325,14 @@
     @media (min-width: 821px) { body #panel[data-kind="juke"] { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 150px); } }
     #panel .song { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed rgba(43,42,51,.25); } #panel .song span { flex: 1; min-width: 0; overflow-wrap: anywhere; } #panel .song .opt { flex: none; padding: 5px 9px; font-size: 12px; }
     body #panel h2 button.nw-x, body #dress h2 button.nw-x, body #cb-book h2 button.nw-x, .shell h2 button.nw-x { padding: 0; width: 30px; height: 30px; display: grid; place-items: center; } .nw-x img { width: 17px; height: 17px; display: block; }
+    /* 面板裡的按鈕統一成手繪紙片（跟右上圖示鈕、聊天列同一種外框）；選中的、主要的那顆是黃色那張 */
+    #panel .opt, .shell .opt, .shell a.opt, #dress .opt { border: 7px solid transparent; border-image: var(--nw-chip) 18 fill / 7px stretch; background: none; border-radius: 0; padding: 3px 6px; font-weight: 700; font-size: 12px; min-height: 34px; box-sizing: border-box; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    #panel .opt.main, #panel .opt.on, .shell .opt.on, #dress .opt.on, #panel .opt:not(:disabled):hover, .shell .opt:hover, #dress .opt:hover { border-image-source: var(--nw-chip-on); background: none; }
+    #panel .opt:not(:disabled):active, .shell .opt:active, #dress .opt:active { transform: translate(1px, 2px); } #panel .opt.big { padding: 4px 8px; } .shell .opt.warn { color: #b84300; }
+    #panel .tr-sw, #tree-cap .tc-btn { border: 7px solid transparent; border-image: var(--nw-chip) 18 fill / 7px stretch; background: none; border-radius: 0; padding: 0; } #panel .tr-sw.off, #tree-cap .tc-btn.off { border-image-source: var(--nw-chip-on); background: none; }
+    #panel .gp-side { flex-direction: row; flex-wrap: wrap; align-items: center; } #panel .gp-side .opt { flex: 1 1 40%; gap: 5px; } #panel .gp-side .opt.main { flex: 1 1 100%; font-size: 13px; padding: 5px 8px; }
+    #panel .gp-n { font-style: normal; font-weight: 700; font-size: 11px; line-height: 1; min-width: 18px; height: 18px; box-sizing: border-box; padding: 3px 5px; border-radius: 9px; background: #e8604c; color: #fff; text-align: center; flex: none; }
+    #panel .acts > small.dim { margin-left: 2px; }
     /* 小樹屋語音：名字後面的麥克風、右上的膠囊、面板 */
     .nw-name img.nw-mic { width: 17px; height: 17px; vertical-align: -3px; margin: 0 0 0 3px; border-radius: 50%; } .nw-name img.nw-mic[hidden] { display: none; }
     .nw-name img.nw-mic.talk { animation: mic-ring 1s ease-out infinite; }

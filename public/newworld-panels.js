@@ -92,8 +92,10 @@ window.NW_PANELS = function (NW, token, opt) {
     var b1 = btn(r.tickets < 1 ? '沒有扭蛋券' : '投一張券，扭一次', function () { spin(body, po, cv); }, 'main'); b1.disabled = r.tickets < 1; b1.id = 'gacha-spin'; side.appendChild(b1);
     var swap = function (act) { return function () { if (gp.busy) return; gachaDo(body, { act: act }).then(function (x) { if (!x) return;
       toast(act === 'recycle' ? '回收了' + x.used.join('、') + '，換到一張扭蛋券' : '用一顆' + x.gem + '換了 ' + x.gemTickets + ' 張扭蛋券'); drawGacha(body, x); }); }; };
-    var b2 = btn('回收重複的（' + r.spares + ' 件）', swap('recycle')); b2.disabled = r.spares < r.recycle; b2.id = 'gacha-recycle'; side.appendChild(b2);
-    var b3 = btn('寶石換券（' + r.gems + ' 顆）', swap('gem')); b3.disabled = r.gems < 1; b3.id = 'gacha-gem'; side.appendChild(b3);
+    // 數量用小圓徽章，沒有就不顯示（不寫「0 件」）
+    var badge = function (b, n, tip) { if (n > 0) { var i = el('i', 'gp-n', String(n)); b.appendChild(i); } b.title = tip; b.setAttribute('aria-label', tip); };
+    var b2 = btn('回收重複的', swap('recycle')); b2.disabled = r.spares < r.recycle; b2.id = 'gacha-recycle'; badge(b2, r.spares, '重複的裝備 ' + r.spares + ' 件，每 ' + r.recycle + ' 件換一張扭蛋券'); side.appendChild(b2);
+    var b3 = btn('寶石換券', swap('gem')); b3.disabled = r.gems < 1; b3.id = 'gacha-gem'; badge(b3, r.gems, '寶石 ' + r.gems + ' 顆，一顆可以換扭蛋券'); side.appendChild(b3);
     top.appendChild(side); body.appendChild(top);
     var n = po.items.filter(have).length; body.appendChild(el('h3', 'gp-h', '這個卡池裡有　' + n + ' / ' + po.items.length));
     var grid = el('div', 'gp-grid'), pick = el('div', 'gp-pick');
@@ -374,7 +376,7 @@ window.NW_PANELS = function (NW, token, opt) {
     Object.keys(r.modes).forEach(function (m) { var b = el('button', 'wtab' + (r.mode === m ? ' on' : ''), r.modes[m]); b.type = 'button'; b.dataset.mode = m; b.onclick = function () { if (r.mode !== m) go({ act: 'mode', mode: m })(); }; ms.appendChild(b); });
     if (window.NW_TIP) ms.appendChild(NW_TIP.info('跟著走：牠跟在你腳邊。在草坪玩：牠留在寵物草坪自己玩，會去鑽隧道、踢球、找別的寵物。去睡覺：牠在草坪上找自己的老位置睡覺。你下線的時候，牠也會在那裡睡。'));
     body.appendChild(ms);
-    var acts = el('div', 'acts'); var pat = btn('摸摸' + (p.patLeft > 0 ? '（今天還能加 ' + p.patLeft + ' 次感情）' : '（今天的感情加滿了）'), go({ act: 'pat' }), 'main'); pat.id = 'pet-pat'; acts.appendChild(pat); body.appendChild(acts);
+    var acts = el('div', 'acts'); var pat = btn('', go({ act: 'pat' }), 'main'), pi = icon('btn-paw', 20); pat.id = 'pet-pat'; if (pi) pat.appendChild(pi); pat.appendChild(document.createTextNode('摸摸')); acts.appendChild(pat); acts.appendChild(el('small', 'dim', p.patLeft > 0 ? '今天還能加 ' + p.patLeft + ' 次感情' : '今天的感情加滿了')); body.appendChild(acts);
     body.appendChild(el('p', '', p.feedLeft > 0 ? '餵點心（今天還能餵 ' + p.feedLeft + ' 次）：' : '今天吃飽了，明天再餵。'));
     if (p.feedLeft > 0) { var fs = el('div', 'acts');
       r.foods.forEach(function (f) { var b = btn(f.name + ' ×' + f.n + '（感情 +' + f.gain + '）', go({ act: 'feed', item: f.k })), ic = icon(f.icon, 24); if (ic) b.insertBefore(ic, b.firstChild); b.dataset.food = f.k; fs.appendChild(b); });

@@ -204,7 +204,7 @@
       var nm = el('button', 'tc-name'); nm.type = 'button'; nm.appendChild(icon('btn-tree', 'tc-ic')); nm.appendChild(el('b', '', t ? t.name : '小樹屋')); nm.title = '打開小樹屋'; nm.onclick = open;
       var mc = el('button', 'tc-btn' + (muted ? ' off' : '')); mc.type = 'button'; mc.id = 'tree-mic'; mc.appendChild(icon(muted ? 'btn-mic-off' : 'btn-mic', 'tc-ic'));
       mc.title = muted ? '麥克風關著，點一下打開' : '麥克風開著，點一下靜音'; mc.setAttribute('aria-label', mc.title); mc.setAttribute('aria-pressed', muted ? 'true' : 'false'); mc.onclick = toggleMute;
-      var lv = el('button', 'tc-btn tc-leave', '離開'); lv.type = 'button'; lv.id = 'tree-leave'; lv.onclick = leave;
+      var lv = el('button', 'tc-btn tc-leave'); lv.type = 'button'; lv.id = 'tree-leave'; lv.appendChild(icon('act-door', 'tc-ic')); lv.title = '離開小樹屋'; lv.setAttribute('aria-label', lv.title); lv.onclick = leave;
       CAP.appendChild(nm); CAP.appendChild(mc); CAP.appendChild(lv);
     }
 

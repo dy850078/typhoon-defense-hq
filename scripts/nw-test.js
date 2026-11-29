@@ -1303,6 +1303,23 @@ async function main() {
     ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.slice(0, 3).join(' / ') : '')); await pg.context().close();
   };
   if (want === 'mermaid') await mermaidShow();
+  // 從正上方看地圖：排新地點的位置用（MAPAT="x,z,高度" 可以換地方）
+  const mapShow = async () => {
+    console.log('map'); const pg = await open(await account({ name: '小圖' }), false); await pg.waitForFunction(() => window.HQ_NEWWORLD.combat && window.HQ_NEWWORLD.combat.view(), null, { timeout: 20000 });
+    const [x, z, h] = (process.env.MAPAT || '-20,40,190').split(',').map(Number);
+    await pg.evaluate(([x, z, h]) => { const NW = window.HQ_NEWWORLD; NW.debugPlace(x, z); NW.debugCam({ ang: 0, dist: 0.01, hgt: h, look: 0 }); const g = NW.debugMe(); if (g) g.visible = false; }, [x, z, h]); await pg.waitForTimeout(2500);
+    await pg.screenshot({ path: path.join(OUT, 'map-' + x + '_' + z + '.png') }); console.log('viewport', JSON.stringify(pg.viewportSize())); await pg.context().close();
+  };
+  if (want === 'map') await mapShow();
+  // 夜間部學院的校區：從校門走進去，一路拍
+  const campusShow = async () => {
+    console.log('campus'); const pg = await open(await account({ name: '小學' }), false); await pg.waitForFunction(() => window.HQ_NEWWORLD.combat && window.HQ_NEWWORLD.combat.view(), null, { timeout: 20000 });
+    const shot = async (n, x, z, cam) => { await pg.evaluate(([x, z, cam]) => { const NW = window.HQ_NEWWORLD; NW.debugPlace(x, z); NW.debugCam(cam); }, [x, z, cam || null]); await pg.waitForTimeout(1800); await pg.screenshot({ path: path.join(OUT, 'campus-' + n + '.png') }); };
+    await shot('1-gate', 3, 58); await shot('2-court', -29, 65); await shot('3-hall', -30, 50); await shot('4-hall-far', -32, 50, { ang: 0.35, dist: 38, hgt: 13, look: 7 }); await shot('5-wide', -30, 64, { ang: 0.62, dist: 78, hgt: 50, look: 0 });
+    const at = await pg.evaluate(() => { const NW = window.HQ_NEWWORLD; NW.debugCam(null); NW.debugPlace(-32, 58); return 1; }); await pg.waitForTimeout(600);
+    ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.slice(0, 3).join(' / ') : '')); await pg.context().close();
+  };
+  if (want === 'campus') await campusShow();
   if (want === 'idle') await idleShow();
   if (want === 'party') await partyShow(false);
   if (want === 'party-phone') await partyShow(true);

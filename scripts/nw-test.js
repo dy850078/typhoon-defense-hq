@@ -247,6 +247,23 @@ async function main() {
     ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + [...new Set(pg.errors)].slice(0, 3).join(' / ') : '')); await pg.context().close();
   };
 
+  // ---- 加到主畫面的小紙條：手機才有（等待畫面一張、設定裡一張），按「不用了」之後等待畫面不再出現 ----
+  const installT = async () => {
+    console.log('install'); const A = await account({ name: '阿裝', hair: 'bob' });
+    const pd = await open(A, false); ok(await pd.evaluate(() => !document.querySelector('.a2hs') && /manifest-nw/.test(document.querySelector('link[rel=manifest]').href)), '電腦版沒有小紙條；這一頁有自己的安裝設定'); await pd.context().close();
+    const m = await (await fetch(B + '/manifest-nw.webmanifest')).json(); ok(m.start_url === '/newworld.html' && m.icons.length === 4, '從新世界加的圖示直接開新世界');
+    const pg = await open(A, true), E = (fn, arg) => pg.evaluate(fn, arg);
+    ok(await E(() => { const g = document.querySelector('#gate .a2hs'), s = document.querySelector('#set-panel .a2hs'); return !!g && !!s && /加入主畫面/.test(g.textContent) && !!g.querySelector('.a2hs-x') && !s.querySelector('.a2hs-x') && g.querySelectorAll('img.a2hs-ic').length === 2; }), 'iPhone：等待畫面和設定裡各有一張，教「分享 → 加入主畫面」，圖示是手繪的');
+    await E(() => { document.getElementById('gate').hidden = false; }); await pg.waitForTimeout(300); await shot(pg, 'install-1-gate');
+    ok(await E(() => { const r = document.querySelector('#gate .a2hs').getBoundingClientRect(), n = document.querySelector('#gate .note').getBoundingClientRect(); return r.width > 200 && r.left >= 0 && r.right <= innerWidth && r.top >= n.bottom - 1; }), '等待畫面的小紙條排在卡片下面，沒有超出畫面');
+    await E(() => document.querySelector('#gate .a2hs-x').click()); ok(await E(() => !document.querySelector('#gate .a2hs') && localStorage.getItem('hq-a2hs-off') === '1'), '按「不用了」：收掉並記住');
+    await E(() => { document.getElementById('gate').hidden = true; }); await tap(pg, '#b-kit'); await pg.waitForTimeout(300); await tap(pg, '#b-set'); await pg.waitForTimeout(400);
+    ok(await E(() => { const s = document.querySelector('#set-panel .a2hs'), p = document.getElementById('set-panel').getBoundingClientRect(), r = s.getBoundingClientRect(); return !document.getElementById('set-panel').hidden && r.height > 30 && r.right <= p.right + 1 && r.bottom <= innerHeight; }), '設定面板裡還是找得到'); await shot(pg, 'install-2-settings');
+    await pg.reload({ waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => document.getElementById('gate').hidden && document.body.dataset.look === '1', null, { timeout: 120000 });
+    ok(await E(() => !document.querySelector('#gate .a2hs') && !!document.querySelector('#set-panel .a2hs')), '重新進來：等待畫面不再出現，設定裡還在');
+    ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.join(' / ') : '')); await pg.context().close();
+  };
+
   // ---- 點唱機：唱盤（黑膠、唱臂、音量）、點歌和排隊、投票切歌、角落的小唱片（模擬器連不到 YouTube，播放狀態用 debug 模擬） ----
   const jukeT = async (phone) => {
     const tag = phone ? 'juke-phone' : 'juke'; console.log(tag);
@@ -1325,6 +1342,7 @@ async function main() {
   if (want === 'petlawn-phone') await petlawn(true);
   if (want === 'all' || want === 'juke') await jukeT(false);
   if (want === 'juke-phone') await jukeT(true);
+  if (want === 'all' || want === 'install') await installT();
   if (want === 'all' || want === 'wishes') await wishesT(false);
   if (want === 'wishes-phone') await wishesT(true);
   if (want === 'all' || want === 'multi') await multi();

@@ -7,6 +7,15 @@
   <title>新世界測試頁｜這不是一個單純的派對</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="這不是一個">
+  <meta name="application-name" content="這不是一個">
+  <!-- 加到主畫面（PWA）：從這一頁加的圖示直接進新世界 -->
+  <link rel="manifest" href="/manifest-nw.webmanifest">
+  <meta name="theme-color" content="#131A28">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
   <style>
@@ -24,6 +33,11 @@
     #gate h1 { font-size: 20px; margin: 0 0 8px; }
     #gate p { font-size: 14px; line-height: 1.7; margin: 0 0 12px; }
     #gate a { color: #B84300; font-weight: 700; }
+    #gate { grid-auto-flow: row; align-content: center; gap: 14px; } #gate > .a2hs { width: min(360px, 100%); box-sizing: border-box; background: var(--note); border: 2.5px solid var(--note-ink); border-radius: var(--note-radius); box-shadow: var(--note-shadow); padding: 12px 14px; }
+    .a2hs { position: relative; display: flex; gap: 10px; align-items: flex-start; text-align: left; color: var(--note-ink); } .a2hs-logo { width: 40px; height: 40px; border-radius: 9px; flex: none; }
+    .a2hs-body { flex: 1; min-width: 0; } .a2hs-body b { display: block; font-size: 14px; } .a2hs[data-at=gate] .a2hs-body b { padding-right: 48px; } .a2hs .a2hs-body p { margin: 2px 0 0; font-size: 13px; line-height: 1.6; } .a2hs-body small { display: block; margin-top: 4px; font-size: 11.5px; opacity: .7; line-height: 1.5; }
+    .a2hs-ic { width: 20px; height: 20px; vertical-align: -4px; margin: 0 2px; } .a2hs .a2hs-go { margin-top: 8px; } .a2hs-x { all: unset; position: absolute; top: 10px; right: 12px; font-size: 12px; text-decoration: underline; cursor: pointer; opacity: .75; }
+    #set-panel .a2hs { margin: 10px 0 2px; padding: 10px 0 0; border-top: 1px dashed rgba(43,42,51,.3); }
     #gate-bar { height: 10px; border: 2px solid #5b4636; border-radius: 8px; overflow: hidden; margin: 0 6px 12px; background: #fffaf0; }
     #gate-bar[hidden] { display: none; }
     #gate-bar i { display: block; height: 100%; width: 0; background: #e8a23c; transition: width .15s; }
@@ -387,6 +401,7 @@
   <script src="gacha-art.js"></script>
   <script src="/shared/pets.js"></script>
   <script src="mastery-art.js"></script>
+  <script src="newworld-install.js"></script>
   <script src="newworld-hint.js"></script>
   <script src="newworld-ui.js"></script>
   <script src="newworld-chat.js"></script>

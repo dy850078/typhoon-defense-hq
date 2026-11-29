@@ -1316,6 +1316,7 @@ async function main() {
     console.log('campus'); const pg = await open(await account({ name: '小學' }), false); await pg.waitForFunction(() => window.HQ_NEWWORLD.combat && window.HQ_NEWWORLD.combat.view(), null, { timeout: 20000 });
     const shot = async (n, x, z, cam) => { await pg.evaluate(([x, z, cam]) => { const NW = window.HQ_NEWWORLD; NW.debugPlace(x, z); NW.debugCam(cam); }, [x, z, cam || null]); await pg.waitForTimeout(1800); await pg.screenshot({ path: path.join(OUT, 'campus-' + n + '.png') }); };
     await shot('1-gate', 3, 58); await shot('2-court', -29, 65); await shot('3-hall', -30, 50); await shot('4-hall-far', -32, 50, { ang: 0.35, dist: 38, hgt: 13, look: 7 }); await shot('5-wide', -30, 64, { ang: 0.62, dist: 78, hgt: 50, look: 0 });
+    await shot('6-greenhouse', -50, 62); await shot('7-garden', -46, 52); await shot('8-library', -10, 52); await shot('9-workshop', -49, 89); await shot('10-library-far', -11, 52, { ang: 0.5, dist: 26, hgt: 10, look: 5 });
     const at = await pg.evaluate(() => { const NW = window.HQ_NEWWORLD; NW.debugCam(null); NW.debugPlace(-32, 58); return 1; }); await pg.waitForTimeout(600);
     ok(!pg.errors.length, '沒有頁面錯誤' + (pg.errors.length ? '：' + pg.errors.slice(0, 3).join(' / ') : '')); await pg.context().close();
   };

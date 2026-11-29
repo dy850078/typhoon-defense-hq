@@ -150,6 +150,7 @@ const NW = (() => {
     clear: () => { [...OTH.keys()].forEach(NET.drop); },
     say: (id, text) => { const tag = id == null ? MYTAG : (OTH.get(id) || {}).tag; if (!tag) return; setBubble(tag.b, text); tag.until = S.time + 6; },
     count: () => OTH.size,
+    myName: () => (MYTAG ? MYTAG.s.textContent : ''),
     // 小樹屋語音：名字後面的麥克風（key 是圖示，空的就拿掉），talk 是正在講話（外面一圈一圈的綠色）
     mic: (id, mine, key, talk) => { const tag = mine ? MYTAG : (OTH.get(id) || {}).tag; if (!tag) return; const u = key && window.HQ_ICONS ? window.HQ_ICONS.url(key) : null;
       tag.m.hidden = !u; if (u && tag.mk !== key) { tag.mk = key; tag.m.src = u; } tag.m.classList.toggle('talk', !!(u && talk)); },
@@ -242,13 +243,13 @@ const NW = (() => {
   const sitY = (x, z) => { for (const s of SEATS) if (Math.hypot(x - s.x, z - s.z) < 0.5) return s.h ?? 0.2; return -0.3; };   // 坐椅子或坐地上，屁股的高度不一樣
   // 可以互動的東西：靠近會在上面冒出一張小紙條，點紙條或按 E
   const YARD_DOOR = { x: -11.8, z: -1.6, f: 0.5 };
-  const INTER = SEATS.map(s => ({ kind: 'bench', x: s.x, z: s.z, f: s.f, y: 1.3 + (s.h ?? 0.2) + FY(s.x, s.z) })).concat(JUKE ? [{ kind: 'juke', x: JUKE.x, z: JUKE.z, y: JUKE.y }] : [], [{ kind: 'door', x: -12.3, z: -2.7, y: 3.2 }], LOBBY ? [{ kind: 'exit', x: LOBBY.EXIT.x, z: LOBBY.EXIT.z, y: LOBBY.EXIT.y }, { kind: 'well', ...WELL }, { kind: 'greek', ...GREEK_AT }, { kind: 'mentor', ...LOBBY.SPOTS.mentor }, { kind: 'gacha', ...LOBBY.SPOTS.gacha }, { kind: 'seedbox', ...LOBBY.SPOTS.seedbox }, ...LOBBY.SPOTS.plots.map((q, i) => ({ kind: 'plot', i, ...q }))] : [], LAWN ? [{ kind: 'petcare', x: LAWN.NPC.x, z: LAWN.NPC.z, y: LAWN.NPC.y + 0.45, reach: 0.4 }] : []);
-  const HINT_TEXT = { bench: '坐下', juke: '聽歌', door: LOBBY ? '進大廳' : '敲門', exit: '到前院', well: '許個願', greek: '說話', mentor: '轉職', gacha: '扭蛋', seedbox: '領種子', petcare: '寵物照顧員', pat: '摸摸' }; let NEAR = null, onInteract = null;
+  const INTER = SEATS.map(s => ({ kind: 'bench', x: s.x, z: s.z, f: s.f, y: 1.3 + (s.h ?? 0.2) + FY(s.x, s.z) })).concat(JUKE ? [{ kind: 'juke', x: JUKE.x, z: JUKE.z, y: JUKE.y }] : [], [{ kind: 'door', x: -12.3, z: -2.7, y: 3.2 }], LOBBY ? [{ kind: 'exit', x: LOBBY.EXIT.x, z: LOBBY.EXIT.z, y: LOBBY.EXIT.y }, { kind: 'well', ...WELL }, { kind: 'greek', ...GREEK_AT }, { kind: 'mentor', ...LOBBY.SPOTS.mentor }, { kind: 'gacha', ...LOBBY.SPOTS.gacha }, { kind: 'seedbox', ...LOBBY.SPOTS.seedbox }, { kind: 'games', ...LOBBY.SPOTS.games }, ...LOBBY.SPOTS.plots.map((q, i) => ({ kind: 'plot', i, ...q }))] : [], LAWN ? [{ kind: 'petcare', x: LAWN.NPC.x, z: LAWN.NPC.z, y: LAWN.NPC.y + 0.45, reach: 0.4 }] : []);
+  const HINT_TEXT = { bench: '坐下', juke: '聽歌', door: LOBBY ? '進大廳' : '敲門', exit: '到前院', well: '許個願', greek: '說話', mentor: '轉職', gacha: '扭蛋', seedbox: '領種子', petcare: '寵物照顧員', pat: '摸摸', games: '小遊戲' }; let NEAR = null, onInteract = null;
   // 公共花園：12 格的狀態（伺服器送來的，跟總部同一塊）；紙條上的字照那一格現在能做什麼
   let PLOTS = [];
   const plotHint = (i) => { const q = PLOTS[i]; return !q ? '種東西' : q.stage === 4 ? '收成' : q.stage === 5 ? '清掉' : q.wet <= 0 ? '澆水' : '看看'; };
   // 紙條上的手繪小圖示（跟總部同一套，另外補了坐下和門）
-  const HINT_ICON = { bench: 'act-sit', juke: 'btn-song', door: 'act-home', exit: 'act-door', well: 'wish-coin', greek: 'act-greek', mentor: 'act-mentor', gacha: 'act-gacha', seedbox: 'act-seedbox', petcare: 'btn-paw', pat: 'btn-paw' },
+  const HINT_ICON = { bench: 'act-sit', juke: 'btn-song', door: 'act-home', exit: 'act-door', well: 'wish-coin', greek: 'act-greek', mentor: 'act-mentor', gacha: 'act-gacha', seedbox: 'act-seedbox', petcare: 'btn-paw', pat: 'btn-paw', games: 'btn-games' },
     PLOT_ICON = { '種東西': 'act-plant', '收成': 'act-harvest', '清掉': 'item-twig', '澆水': 'act-water', '看看': 'act-plant' };
   const TOUCH = window.matchMedia && matchMedia('(pointer: coarse)').matches;
   // 椅子的紙條：走近先完整顯示 3 秒，之後縮成一個小圖示（還是點得到），不擋畫面；走開再回來會重新顯示

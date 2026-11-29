@@ -322,6 +322,72 @@ async function main() {
     ok(!pb.errors.length, '沒有頁面錯誤' + (pb.errors.length ? '：' + pb.errors.join(' / ') : '')); await pb.context().close();
   };
 
+  // ---- 電視牆小遊戲：你畫我猜（主持、出題、畫、猜、記分）、金曲猜歌王（歌手和歌名分開猜）、搶主持棒投票 ----
+  const gamesT = async () => {
+    console.log('games');
+    const A = await account({ name: '阿畫', hair: 'bob' }), Bc = await account({ name: '阿猜', hair: 'short' });
+    const pa = await open(A, false), pb = await open(Bc, true);
+    const until = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 20000 }).then(() => true, () => false);
+    const toast = (pg) => pg.evaluate(() => document.getElementById('toast').textContent), dbg = (pg) => pg.evaluate(() => NW_GAME.debug());
+    const logOf = (pg, k) => pg.evaluate((k) => document.getElementById(k + '-log').textContent, k);
+    const say = (pg, k, t) => pg.evaluate(([k, t]) => { const i = document.getElementById(k + '-guess'); i.value = t; i.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }, [k, t]);
+    const SPOT = [11.4, -64.6];
+    // 不在大廳不能玩
+    await pb.evaluate(() => NW_GAME.open()); await pb.waitForTimeout(600);
+    ok(!(await pb.evaluate(() => NW_GAME.isOpen())) && /電視牆/.test(await toast(pb)), '不在大廳：打不開，會說要到電視牆前面');
+    await NW(pa, ([x, z]) => HQ_NEWWORLD.debugPlace(x, z), SPOT); await pa.waitForTimeout(900);
+    ok(await until(pa, () => HQ_NEWWORLD.near() === 'games', null, 30000), '走到作戰角的電視牆前面：出現「小遊戲」紙條');
+    await pa.waitForTimeout(400); await shot(pa, 'games-0-wall');
+    await pa.click('.nw-hint').catch(() => {}); 
+    ok(await until(pa, () => NW_GAME.isOpen() && !document.getElementById('nw-games').hidden && !document.getElementById('draw-pan').hidden), '按紙條：打開小遊戲，先是你畫我猜');
+    ok(/還沒有主持人/.test(await pa.evaluate(() => document.querySelector('#draw-pan .gm-info').textContent)), '沒有主持人的時候有說明');
+    await tap(pa, '#draw-claim'); ok(await until(pa, () => document.getElementById('draw-pan').classList.contains('is-host')), '按「當主持人」：拿到主持棒，出現畫筆工具和出題欄');
+    await pa.evaluate(() => { const i = document.getElementById('draw-answer'); i.value = '蘋果'; i.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
+    ok(await until(pa, () => NW_GAME.debug().draw.state.playing && document.getElementById('draw-pan').classList.contains('can-paint')), '出題：開始之後才能畫');
+    const box = await pa.evaluate(() => { const r = document.getElementById('draw-cv').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const P = (u, v) => [box.x + box.w * u, box.y + box.h * v];
+    await pa.mouse.move(...P(0.3, 0.5)); await pa.mouse.down(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2; await pa.mouse.move(...P(0.5 + Math.cos(a + Math.PI) * 0.2, 0.5 + Math.sin(a + Math.PI) * 0.26)); } await pa.mouse.up();
+    await tap(pa, '#draw-pan .gm-sw:nth-child(5)'); await pa.mouse.move(...P(0.5, 0.26)); await pa.mouse.down(); await pa.mouse.move(...P(0.53, 0.18)); await pa.mouse.move(...P(0.58, 0.13)); await pa.mouse.up();
+    await tap(pa, '#draw-pan [data-tool=rect]'); await pa.mouse.move(...P(0.1, 0.8)); await pa.mouse.down(); await pa.mouse.move(...P(0.9, 0.92)); await pa.mouse.up(); await pa.waitForTimeout(400);
+    const n1 = (await dbg(pa)).draw.strokes; ok(n1 >= 3, '主持人可以畫：筆刷、換顏色、矩形（' + n1 + ' 筆）');
+    // 另一個人（手機）進來
+    await NW(pb, ([x, z]) => HQ_NEWWORLD.debugPlace(x, z), SPOT); await pb.waitForTimeout(900); await until(pb, () => HQ_NEWWORLD.near() === 'games', null, 30000);
+    await pb.evaluate(() => NW_GAME.open());
+    ok(await until(pb, () => NW_GAME.isOpen() && NW_GAME.debug().draw.strokes > 0), '後來進來的人看得到已經畫好的圖');
+    ok(await pb.evaluate(() => { const p = document.getElementById('draw-pan'); return !p.classList.contains('is-host') && getComputedStyle(p.querySelector('.gm-tools')).display === 'none' && /2 個字/.test(p.querySelector('.gm-info').textContent) && /2 個字/.test(document.getElementById('draw-guess').placeholder); }), '猜的人：沒有畫筆工具，看得到答案有幾個字');
+    ok(await pb.evaluate(() => { const g = document.getElementById('nw-games').getBoundingClientRect(), c = document.getElementById('draw-cv').getBoundingClientRect(); return g.left >= 0 && g.right <= innerWidth && g.bottom <= innerHeight && c.width > 250 && c.right <= innerWidth; }), '手機：遊戲畫面和畫布都在畫面裡');
+    await say(pb, 'draw', '香蕉'); ok(await until(pa, () => /阿猜：香蕉/.test(document.getElementById('draw-log').textContent)), '猜錯：大家看得到猜的字');
+    await pa.waitForTimeout(300); await shot(pa, 'games-1-draw-host'); await shot(pb, 'games-phone-1-draw-guess');
+    await pb.waitForTimeout(700); await say(pb, 'draw', '蘋果');
+    ok(await until(pb, () => /猜對了/.test(document.getElementById('toast').textContent)), '猜對：有提示');
+    ok(await until(pa, () => { const d = NW_GAME.debug().draw.state; return !d.playing && d.scores.length === 1 && d.scores[0].name === '阿猜' && d.scores[0].pts === 1; }), '記分板加 1 分，大家都猜對就結束這一題');
+    const lg = await logOf(pa, 'draw'); ok(/答案是「蘋果」/.test(lg) && !/蘋果/.test(lg.split('答案是')[0].replace(/阿猜 猜對了/, '')), '結束才公布答案');
+    ok(!/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(lg + await logOf(pb, 'draw')), '遊戲紀錄裡沒有表情符號');
+    // 搶主持棒：過半同意才換人
+    await tap(pb, '#draw-claim'); ok(await until(pa, () => !document.querySelector('#draw-pan .gm-vote').hidden && /阿猜 想搶主持棒（1 \/ 2/.test(document.querySelector('#draw-pan .gm-vote').textContent)), '有主持人的時候搶主持棒：開始投票');
+    await pa.waitForTimeout(300); await shot(pa, 'games-2-vote');
+    await tap(pa, '#draw-pan .gm-vote button'); ok(await until(pb, () => document.getElementById('draw-pan').classList.contains('is-host')), '過半同意：主持棒換人');
+    // 金曲猜歌王
+    await tap(pb, '#nw-games [data-game=song]'); await tap(pa, '#nw-games [data-game=song]');
+    ok(await until(pa, () => !document.getElementById('song-pan').hidden && NW_GAME.debug().song.state && NW_GAME.debug().song.state.members.length === 2), '切到金曲猜歌王：兩個人都在');
+    ok(await until(pa, () => NW_GAME.debug().draw.state === null), '切走就離開你畫我猜');
+    await tap(pa, '#song-claim'); await until(pa, () => document.getElementById('song-pan').classList.contains('is-host'));
+    await pa.evaluate(() => { const v = (id, t) => { document.getElementById(id).value = t; }; v('song-singer', '周杰倫'); v('song-title', '晴天'); v('song-goal', '1'); v('song-singer-pts', '3,2,1'); v('song-title-pts', '2'); document.getElementById('song-start').click(); });
+    ok(await until(pb, () => { const s = NW_GAME.debug().song.state; return s.playing && s.singerLen === 3 && s.titleLen === 2 && /＿＿＿（3 個字）/.test(document.getElementById('song-singer-slot').textContent); }), '出題：猜的人看到歌手和歌名各幾個字');
+    ok(await pa.evaluate(() => document.getElementById('song-singer-slot').textContent === '周杰倫' && document.getElementById('song-title-slot').textContent === '晴天'), '主持人自己看得到答案');
+    await say(pa, 'song', '是周杰倫啦'); await pa.waitForTimeout(400); ok(/不能說出答案/.test(await toast(pa)), '主持人不能把答案講出來');
+    await say(pb, 'song', '周杰倫'); ok(await until(pb, () => /歌手答對了/.test(document.getElementById('toast').textContent) && document.getElementById('song-singer-slot').parentNode.classList.contains('got')), '先猜對歌手：歌手那格打勾，再猜歌名');
+    await pb.waitForTimeout(300); await shot(pb, 'games-phone-3-song'); await shot(pa, 'games-3-song-host');
+    await pb.waitForTimeout(500); await say(pb, 'song', '晴天');
+    ok(await until(pa, () => { const s = NW_GAME.debug().song.state; return !s.playing && s.scores[0] && s.scores[0].name === '阿猜' && s.scores[0].pts === 5; }), '歌名也猜對：照名次給分（3＋2），達標就結束');
+    ok(/答案是「周杰倫－晴天」/.test(await logOf(pb, 'song')), '結束公布歌手和歌名');
+    // 關掉就離開
+    await tap(pb, '#nw-games .gm-x'); ok(await until(pa, () => NW_GAME.debug().song.state.members.length === 1) && !(await pb.evaluate(() => NW_GAME.isOpen())), '按「關掉」：離開遊戲，別人的名單少一個');
+    await pa.keyboard.press('Escape'); ok(await until(pa, () => !NW_GAME.isOpen() && document.getElementById('nw-games').hidden), '按 Esc 也可以關');
+    ok(!pa.errors.length && !pb.errors.length, '沒有頁面錯誤' + (pa.errors.concat(pb.errors).length ? '：' + pa.errors.concat(pb.errors).join(' / ') : ''));
+    await pa.context().close(); await pb.context().close();
+  };
+
   // ---- 點唱機：唱盤（黑膠、唱臂、音量）、點歌和排隊、投票切歌、角落的小唱片（模擬器連不到 YouTube，播放狀態用 debug 模擬） ----
   const jukeT = async (phone) => {
     const tag = phone ? 'juke-phone' : 'juke'; console.log(tag);
@@ -1400,6 +1466,7 @@ async function main() {
   if (want === 'petlawn-phone') await petlawn(true);
   if (want === 'all' || want === 'juke') await jukeT(false);
   if (want === 'all' || want === 'tree') await treeT();
+  if (want === 'all' || want === 'games') await gamesT();
   if (want === 'juke-phone') await jukeT(true);
   if (want === 'all' || want === 'install') await installT();
   if (want === 'all' || want === 'wishes') await wishesT(false);

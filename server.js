@@ -759,6 +759,7 @@ function startNewworldNet() {
   const nw = io.of('/newworld');
   const COMBAT = NW_COMBAT = require('./nw-combat.js')(nw, { accounts, players: nwPlayers, give: nwGive });   // 練習場的怪、普攻、技能、等級和職業
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+  const NWGAMES = require('./nw-games.js')(nw, { players: nwPlayers, inLobby: (p) => p.z < -40 });   // 大廳電視牆的小遊戲（你畫我猜、金曲猜歌王），房間跟總部的分開
   nw.use((socket, next) => {
     const u = accounts.byToken(socket.handshake.auth && socket.handshake.auth.token);
     if (!canNewworld(u)) return next(new Error('forbidden'));
@@ -787,6 +788,7 @@ function startNewworldNet() {
     socket.emit('garden', garden.state());
     nwLawnChanged();   // 主人上線：牠從床上起來（或繼續在草坪玩）
     COMBAT.join(socket, u, p);
+    NWGAMES.join(socket, p);
     // 壓力測試用的假人：管理員要幾個就放幾個（最多 30），隨機造型、隨機亂走，所有人都看得到
     socket.on('bots', (n) => { if (!u.admin) return; n = Math.round(num(n, 0, 30));
       while (nwBots.length > n) { const b = nwBots.pop(); nwPlayers.delete(b.id); nw.emit('leave', b.id); }
@@ -837,7 +839,7 @@ function startNewworldNet() {
     socket.on('turnUsage', (n) => { n = Math.floor(Number(n)); if (!p.tree || !TURN_PROVIDER || !(n > 0)) return; addTurnUsage(Math.min(n, 50e6)); });
     // 轉送 WebRTC 連線資訊，只有同一間小樹屋的人之間可以傳
     socket.on('rtc', (msg) => { const to = msg && nwPlayers.get(msg.to); if (!p.tree || !to || to.tree !== p.tree || !msg.data || typeof msg.data !== 'object') return; nw.to(to.id).emit('rtc', { from: p.id, data: msg.data }); });
-    socket.on('disconnect', () => { COMBAT.leave(p); if (treeLeave(p)) nwEmitTrees(); nwPlayers.delete(p.id); nw.emit('leave', p.id); nwLawnChanged(); });
+    socket.on('disconnect', () => { COMBAT.leave(p); NWGAMES.leave(p); if (treeLeave(p)) nwEmitTrees(); nwPlayers.delete(p.id); nw.emit('leave', p.id); nwLawnChanged(); });
   });
   setInterval(() => { nwBots.forEach(b => { const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz);
     if (d < 0.3) { b.mv = 0; if ((b.wait -= 0.1) <= 0) { b.tx = Math.max(-30, Math.min(30, b.x + (Math.random() - 0.5) * 16)); b.tz = Math.max(-6, Math.min(30, b.z + (Math.random() - 0.5) * 16)); b.wait = 1 + Math.random() * 4; } }

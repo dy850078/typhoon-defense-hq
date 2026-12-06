@@ -47,7 +47,7 @@ async function main() {
     await pg.goto(B + '/'); await pg.evaluate(([t, u]) => { localStorage.setItem('hq-token', t); localStorage.setItem('hq-user', u); }, [reg.token, name]);
     const q = new URLSearchParams({ left: '', right: NAME, ui: '0', t: '0', parts1: PARTS, parts0: LPARTS });
     await pg.goto(B + '/nw-lab.html?' + q, { waitUntil: 'domcontentloaded' });
-    await pg.waitForFunction(() => window.LAB && window.LAB.ready, null, { timeout: 120000 });
+    await pg.waitForFunction(() => window.LAB && window.LAB.ready, null, { timeout: 60000 }).catch(e => { console.log('展示間沒開起來：' + (pg.errors.join(' / ') || e.message)); process.exit(1); });
     await pg.evaluate(() => { document.getElementById('ui').hidden = true; });
     return pg;
   };

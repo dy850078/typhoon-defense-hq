@@ -83,12 +83,11 @@
       s.root = root; s.g = g; s.look = styleModel(g, { line: S.line }); s.clips = gl.animations;
       s.mixer = new THREE.AnimationMixer(g); s.acts = {}; gl.animations.forEach(a => { s.acts[a.name] = s.mixer.clipAction(a); });
       // 零件：同一類（Hair_、Top_…）一次顯示一個，其他是開關
-      s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') ? o.name.split('_')[0] + '_' : o.name; (s.parts[k] = s.parts[k] || []).push(o); } });
+      s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') && !/^Acc_/.test(o.name) ? o.name.split('_')[0] + '_' : o.name; /* 配件（Acc_）可以同時戴好幾個，各自一個開關 */ (s.parts[k] = s.parts[k] || []).push(o); } });
       const want = (q.get('parts' + i) || '').split(',').filter(Boolean);
       for (const k in s.parts) { const list = s.parts[k];
         if (list.length > 1) { const pick = want.length ? list.find(o => want.includes(o.name)) : (list.find(o => /Hair_bowl|Top_tee|Face_smile/.test(o.name)) || list[0]); list.forEach(o => { o.visible = o === pick; }); }
-        else if (want.length && k !== 'Body') list[0].visible = want.includes(list[0].name) || !/Glasses|Acc_/.test(k); }
-      if (!want.length) for (const k in s.parts) if (/^Acc_$/.test(k)) s.parts[k].forEach(o => { o.visible = false; });
+        else if (k !== 'Body') list[0].visible = want.length ? (want.includes(list[0].name) || !/Glasses|Acc_/.test(k)) : !/^Acc_(antenna|liangbatou|skates)$/.test(k); }
       fit(); slotUI(i); animUI(); applyAnim(); applyLines(); draw();
     }
     function fit() {

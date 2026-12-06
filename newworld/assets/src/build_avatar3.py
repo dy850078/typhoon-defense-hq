@@ -5,7 +5,7 @@
 # 跟 build_char.py 分開（ZS：不要蓋掉現在的 char.glb），輸出 avatar3.glb，放進 newworld/assets/lab/ 在模型展示間看。
 # 做法：每一列量到的寬度（正面）和前後（側面）做成一圈一圈的截面，接成規則的網格（不用 marching cubes，外框才會均勻）。
 # 骨頭名稱、動作名稱、掛點都照 MOUNTS.md，跟現在的人物一樣，遊戲的動作程式可以直接用。
-# 這一版是「灰模」：只看形狀，全身一個灰色材質（名稱還是 skin，之後上色直接換顏色）。
+# 預設做出身體＋男主角全套（頭髮、臉、眼鏡、披肩、上衣、短褲、腰帶、襪子、靴子、側背包）；BLOCKOUT=1 只做灰色的身體。
 import bpy, bmesh, json, math, os, sys
 import numpy as np
 from mathutils import Vector, Matrix
@@ -34,11 +34,11 @@ def resample(rows, n, cols=(1,), k=7):
 
 # ---------------- 網格工具 ----------------
 class Builder:
-    def __init__(s): s.v, s.f, s.w = [], [], []
-    def add(s, verts, faces, weights):
+    def __init__(s): s.v, s.f, s.w, s.fm = [], [], [], []
+    def add(s, verts, faces, weights, mat='skin'):
         o = len(s.v); s.v += [Vector(p) for p in verts]
         s.w += [weights(Vector(p)) if callable(weights) else weights for p in verts]
-        s.f += [[i + o for i in f] for f in faces]
+        s.f += [[i + o for i in f] for f in faces]; s.fm += [mat] * len(faces)
 
 def ring_pts(cx, cy, rx, ry, n, p=2.4, z=0.0):
     out = []
@@ -79,7 +79,7 @@ def mirror(v, f): return [(-p[0], p[1], p[2]) for p in v], [list(reversed(q)) fo
 
 # ---------------- 量好的規格 → 各部位 ----------------
 TOP = SP['top']; CHIN = SP['chin_z']; CROTCH = SP['crotch_z']
-head = resample(SP['head_rows'], 42, k=11)   # 頭的輪廓多平滑一點（側面的五官起伏不要）                          # z, 半寬, 前, 後
+head = resample(SP['head_rows'], 34, k=11)   # 頭的輪廓多平滑一點（側面的五官起伏不要）                          # z, 半寬, 前, 後
 torso_all = np.array(SP['torso_rows']); NECK = SP['neck']
 torso = resample(torso_all[torso_all[:, 0] <= NECK['z0'] + 0.02], 28, k=9)
 legs = np.array(SP['leg_rows']); legs = legs[legs[:, 0] <= CROTCH + 0.02]
@@ -96,7 +96,7 @@ arm = np.array(SP['arm_rows'])
 body = Builder()
 W_HEAD = {'head': 1.0}
 # 頭：最上面一圈收成頭頂
-rings = [ring_pts(0, (yf + yb) / 2, max(hw, 0.004), max((yb - yf) / 2, 0.004), 48, 2.3, z) for z, hw, yf, yb in head]
+rings = [ring_pts(0, (yf + yb) / 2, max(hw, 0.004), max((yb - yf) / 2, 0.004), 40, 2.3, z) for z, hw, yf, yb in head]
 v, f = loft(rings); body.add(v, f, W_HEAD)
 # 耳朵：貼在頭兩側、耳朵那幾列的高度
 E = SP['ear']; ez = (E['z0'] + E['z1']) / 2
@@ -173,25 +173,27 @@ fs = fs[fs[:, 1] > np.where(fs[:, 0] < mid, 0.045, 0.085)]  # 太矮的是地上
 fs[:, 1] = np.minimum(gaussian_filter1d(fs[:, 1], 2.0), ANKLE + 0.02)
 TOE_Y, HEEL_Y = float(fs[0, 0]), float(fs[-1, 0]); FLEN = HEEL_Y - TOE_Y
 FW = float(np.median(feet[:, 2])); FX = float(np.median(feet[:, 1]))
-def foot_mesh():
-    N, M = 44, 18; rings = []
+def foot_mesh(sx=1.0, sz=1.0, grow=0.0, toes=True, u0=0.0, u1=1.0, cap=True, N=36, M=14, ext=0.0, dz=0.0):
+    """sx、sz、grow：鞋子用（比腳寬、比腳高、整圈再大一點）；u0～u1 只做其中一段（鞋帶）。"""
+    rings = []
     us = [0.5 - 0.5 * math.cos(math.pi * (j + 0.5) / M) for j in range(M)]            # 腳尖、腳跟兩頭比較密，收成圓的
     for u in us:
-        y = TOE_Y + FLEN * u; h = float(np.interp(y, fs[:, 0], fs[:, 1]))
+        y = TOE_Y + FLEN * u; h = float(np.interp(y, fs[:, 0], fs[:, 1])); y = TOE_Y - ext + (FLEN + 2 * ext) * u   # ext：鞋子比腳長一點
         w = FW * (0.80 + 0.20 * math.sin(math.pi * min(1.0, u / 0.72) * 0.5) ** 0.6 * (1 - 0.30 * max(0.0, (u - 0.45) / 0.55)))   # 前掌寬、腳跟窄
         endcap = min(1.0, math.sin(math.pi * u) / 0.22) ** 0.5                        # 只有最前面和最後面收圓
-        w *= endcap; h = max(0.02, h * (0.72 + 0.28 * endcap))
+        w = w * endcap * sx + grow; h = max(0.02, h * (0.72 + 0.28 * endcap)) * sz + grow
+        if not (u0 <= u <= u1): continue
         ring = []
         for i in range(N):
             th = 2 * math.pi * i / N; c, sn = math.cos(th), math.sin(th); kk = (abs(c) ** 2.5 + abs(sn) ** 2.5) ** (-1 / 2.5)
             x = FX + w * c * kk; zz = h / 2 + (h / 2) * sn * kk
-            if u < 0.30 and sn > -0.2:                                                # 腳趾：四條溝，往下、往後凹一點
+            if toes and u < 0.30 and sn > -0.2:                                                # 腳趾：四條溝，往下、往後凹一點
                 g = sum(math.exp(-(((x - FX) / FW - gi) / 0.07) ** 2) for gi in (-0.52, -0.18, 0.16, 0.5)) * math.sin(math.pi * min(1.0, max(0.0, (u - 0.03) / 0.24))) ** 0.8
                 zz -= 0.014 * g * max(0.0, sn)
             if u < 0.5: zz = zz * (1 - 0.3 * (1 - endcap)) + 0.3 * (1 - endcap) * h * 0.6   # 腳尖前面是圓的，底下也收起來一點
-            ring.append((x, y, max(0.0, zz)))
+            ring.append((x, y, max(0.0, zz) + dz))
         rings.append(ring)
-    return loft(rings, True, True)
+    return loft(rings, cap, cap)
 # ---- 手：手腕以下是連指手套的形狀（手背朝外、前後比較寬），外側和指尖壓出三條手指的溝，再加一根拇指 ----
 NH = len(path) - WR_I
 def hand_flat(i): return 1.0 if i < WR_I else 1.0 + 0.26 * math.sin(math.pi * min(1.0, (i - WR_I) / max(1, NH - 1)) ** 0.8 * 0.62)
@@ -202,7 +204,7 @@ def hand_groove(i, th):
     g = sum(math.exp(-((sn - gi) / 0.11) ** 2) for gi in (-0.52, 0.0, 0.52))
     return 1.0 - 0.13 * a * g * min(1.0, (c + 0.35) / 0.5)
 def arm_mesh():
-    return tube_along(path, rad, 28, [hand_flat(i) for i in range(len(path))], hand_groove)
+    return tube_along(path, rad, 24, [hand_flat(i) for i in range(len(path))], hand_groove)
 def thumb_mesh():
     i0 = WR_I + max(1, int(NH * 0.22)); p = path[i0]; t = (path[min(len(path) - 1, i0 + 2)] - path[i0 - 1]).normalized()
     side = t.cross(Vector((0, 1, 0))).normalized(); fwd = side.cross(t).normalized(); r = rad[i0]
@@ -219,17 +221,21 @@ for s, k in (('L', 1), ('R', -1)):
     v, f = mk(*arm_mesh()); body.add(v, f, blend([f'upper_arm.{s}', f'lower_arm.{s}', f'hand.{s}']))
     v, f = mk(*thumb_mesh()); body.add(v, f, {f'hand.{s}': 1.0})
 
-# ---------------- 建網格 ----------------
-MAT = bpy.data.materials.new('skin'); MAT.diffuse_color = (0.75, 0.73, 0.70, 1)
-MAT.use_nodes = True; MAT.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.62, 0.6, 0.57, 1)
-me = bpy.data.meshes.new('Body'); me.from_pydata([tuple(p) for p in body.v], [], body.f); me.materials.append(MAT)
-me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.validate(); me.update()
-bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free()
-ob = bpy.data.objects.new('Body', me); scene.collection.objects.link(ob)
-weights = body.w   # remove_doubles 可能改了點的順序：重新依位置找權重
-from mathutils.kdtree import KDTree
-kd = KDTree(len(body.v)); [kd.insert(p, i) for i, p in enumerate(body.v)]; kd.balance()
+# ---------------- 顏色（從設定圖取色；材質名稱照 MOUNTS.md，遊戲用名稱找要染色的地方） ----------------
+BLOCKOUT = os.environ.get('BLOCKOUT') == '1'      # 灰模：只有身體、全灰
+PAL = {'skin': '#fbd3a8', 'hair': '#5f4232', 'face_line': '#3b2c24', 'face_iris': '#7a5a45', 'face_hi': '#fffaf0', 'blush': '#f6b69a',
+       'glasses': '#4a3a30', 'cape': '#f7e6c4', 'shirt': '#8d5d40', 'shorts': '#5d4636', 'belt': '#7b5233', 'gold': '#dba545',
+       'bag': '#92602f', 'sock': '#f5ecdb', 'boot': '#7c4d2c', 'sole': '#5a3a24'}
+def lin(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]; return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c] + [1]
+MATS = {}
+def mat(name):
+    if name not in MATS:
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.62, 0.6, 0.57, 1) if BLOCKOUT else lin(PAL[name]); MATS[name] = m
+    return MATS[name]
 
+# ---------------- 骨架 ----------------
 arm_data = bpy.data.armatures.new('Avatar3_Rig'); ob_arm = bpy.data.objects.new('Avatar3_Rig', arm_data); scene.collection.objects.link(ob_arm)
 bpy.context.view_layer.objects.active = ob_arm; bpy.ops.object.mode_set(mode='EDIT'); eb = {}
 for name, h, t, par, con in BONES:
@@ -239,13 +245,222 @@ for name, h, t, par, con in BONES:
 for name in eb:
     if name != 'root': eb[name].align_roll(Vector((0, -1, 0)))
 bpy.ops.object.mode_set(mode='OBJECT')
-for name, *_ in BONES: ob.vertex_groups.new(name=name)
-vg = {g.name: g for g in ob.vertex_groups}
-for v in me.vertices:
-    _, i, _ = kd.find(v.co)
-    for b, w in weights[i].items():
-        if w > 1e-3: vg[b].add([v.index], w, 'REPLACE')
-ob.parent = ob_arm; m = ob.modifiers.new('Armature', 'ARMATURE'); m.object = ob_arm
+
+from mathutils.kdtree import KDTree
+OBS = []
+def make_object(name, B, orient=None):
+    """Builder → 網格物件＋權重。orient：開口的殼（頭髮、臉、披肩）用它決定哪一面朝外：'head' 從頭的中心往外，'axis' 從身體中軸往外。"""
+    names = list(dict.fromkeys(B.fm)); me = bpy.data.meshes.new(name); me.from_pydata([tuple(p) for p in B.v], [], B.f)
+    for n in names: me.materials.append(mat(n))
+    me.polygons.foreach_set('material_index', [names.index(n) for n in B.fm])
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.validate(); me.update()
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    if orient:
+        for fa in bm.faces:
+            c = fa.calc_center_median(); ref = Vector((0, HEAD_CY, HEAD_C)) if orient == 'head' else Vector((0, -0.03, c.z))
+            if fa.normal.dot(c - ref) < 0: fa.normal_flip()
+    bm.to_mesh(me); bm.free(); me.update()
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    kd = KDTree(len(B.v)); [kd.insert(p, i) for i, p in enumerate(B.v)]; kd.balance()   # remove_doubles 可能改了點的順序：依位置找回權重
+    for bn, *_ in BONES: o.vertex_groups.new(name=bn)
+    vg = {g.name: g for g in o.vertex_groups}
+    for v in me.vertices:
+        _, i, _ = kd.find(v.co); ws = B.w[i]; tot = sum(ws.values()) or 1
+        for bn, w in ws.items():
+            if w / tot > 1e-3: vg[bn].add([v.index], w / tot, 'REPLACE')
+    o.parent = ob_arm; m = o.modifiers.new('Armature', 'ARMATURE'); m.object = ob_arm; OBS.append(o); return o
+
+# ---------------- 頭的表面（臉、眼鏡、頭髮都貼著它） ----------------
+HR = head[::-1]                                              # z 由小到大，給 np.interp 用
+HEAD_C = float(head[np.argmax(head[:, 1]), 0]); HEAD_CY = float(np.interp(HEAD_C, HR[:, 0], (HR[:, 2] + HR[:, 3]) / 2))
+HP = 2.3
+def head_row(z): return float(np.interp(z, HR[:, 0], HR[:, 1])), float(np.interp(z, HR[:, 0], HR[:, 2])), float(np.interp(z, HR[:, 0], HR[:, 3]))
+def face_pt(x, z, off=0.0):
+    """臉上 (x, z) 那一點（正面），往外浮起 off。"""
+    hw, yf, yb = head_row(z); cy, ry = (yf + yb) / 2, (yb - yf) / 2; u = min(0.999, abs(x) / hw)
+    p = Vector((x, cy - ry * (1 - u ** HP) ** (1 / HP), z)); n = (p - Vector((0, HEAD_CY, HEAD_C))).normalized(); return p + n * off
+def head_pt(th, z, sxy=1.0, sz=1.0, back=0.0):
+    """頭上角度 th（270 度是正面）、高度 z 的點；sxy、sz 以頭的中心放大（頭髮的厚度），back 往後移。"""
+    zz = min(max(z, HR[0, 0]), HR[-1, 0]); hw, yf, yb = head_row(zz); cy, ry = (yf + yb) / 2, (yb - yf) / 2
+    c, sn = math.cos(th), math.sin(th); k = (abs(c) ** HP + abs(sn) ** HP) ** (-1 / HP)
+    p = Vector((hw * c * k, cy + ry * sn * k, zz)); C = Vector((0, HEAD_CY, HEAD_C)); d = p - C
+    return Vector((C.x + d.x * sxy, C.y + d.y * sxy + back, C.z + d.z * sz))
+W_HEAD = {'head': 1.0}
+def fan(pts2d, off):                                         # 凸的形狀：中心一點往外一圈三角形
+    cx = sum(p[0] for p in pts2d) / len(pts2d); cz = sum(p[1] for p in pts2d) / len(pts2d); n = len(pts2d)
+    return [face_pt(cx, cz, off)] + [face_pt(x, z, off) for x, z in pts2d], [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)]
+def stroke(pts2d, w, off, taper=True):                       # 一筆線條：兩頭細、中間粗
+    v, f = [], []; n = len(pts2d)
+    for i, (x, z) in enumerate(pts2d):
+        a = pts2d[max(0, i - 1)]; b = pts2d[min(n - 1, i + 1)]; dx, dz = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dz) or 1
+        ww = w * (0.35 + 0.65 * math.sin(math.pi * i / (n - 1)) ** 0.6 if taper else 1.0) / 2
+        v += [face_pt(x - dz / L * ww, z + dx / L * ww, off), face_pt(x + dz / L * ww, z - dx / L * ww, off)]
+        if i: f.append([2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i])
+    return v, f
+def arc(cx, cz, rx, rz, a0, a1, n=14): return [(cx + rx * math.cos(D(a0 + (a1 - a0) * i / (n - 1))), cz + rz * math.sin(D(a0 + (a1 - a0) * i / (n - 1)))) for i in range(n)]
+
+PARTS = {}
+PARTS['Body'] = body
+
+if not BLOCKOUT:
+    # ---------------- 臉：半垂眼、淡淡的微笑（Face_sleepy） ----------------
+    CH = TOP - CHIN; EZ = CHIN + CH * 0.345; EX = 0.142; DO = 0.004
+    face = Builder()
+    for k in (1, -1):
+        # 眼睛：咖啡色的橢圓，上面三分之一被眼皮蓋住；眼皮是一條粗線，外側往下垂一點
+        iris = [(EX * k + 0.040 * math.cos(a), EZ - 0.008 + min(0.050 * math.sin(a), 0.016)) for a in [2 * math.pi * i / 22 for i in range(22)]]
+        v, f = fan(iris, DO); face.add(v, f, W_HEAD, 'face_iris')
+        pupil = [(EX * k + 0.022 * math.cos(a), EZ - 0.014 + min(0.030 * math.sin(a), 0.020)) for a in [2 * math.pi * i / 16 for i in range(16)]]
+        v, f = fan(pupil, DO * 2); face.add(v, f, W_HEAD, 'face_line')
+        hi = [(EX * k - 0.016 + 0.009 * math.cos(a), EZ - 0.002 + 0.009 * math.sin(a)) for a in [2 * math.pi * i / 10 for i in range(10)]]
+        v, f = fan(hi, DO * 3); face.add(v, f, W_HEAD, 'face_hi')
+        lid = [(EX * k + k * (-0.058 + 0.120 * t), EZ + 0.010 + 0.012 * math.sin(math.pi * t) - 0.012 * t ** 2) for t in [i / 12 for i in range(13)]]
+        v, f = stroke(lid, 0.020, DO * 3); face.add(v, f, W_HEAD, 'face_line')
+        brow = [(EX * k + k * (-0.070 + 0.150 * t), EZ + 0.112 + 0.022 * math.sin(math.pi * (0.15 + 0.7 * t)) - 0.016 * t) for t in [i / 10 for i in range(11)]]
+        v, f = stroke(brow, 0.017, DO); face.add(v, f, W_HEAD, 'face_line')
+        v, f = fan([(0.215 * k + 0.050 * math.cos(a), EZ - 0.085 + 0.030 * math.sin(a)) for a in [2 * math.pi * i / 18 for i in range(18)]], DO * 0.6); face.add(v, f, W_HEAD, 'blush')
+    v, f = stroke(arc(0, EZ - 0.105, 0.040, 0.016, 200, 340, 12), 0.012, DO); face.add(v, f, W_HEAD, 'face_line')
+    PARTS['Face_sleepy'] = face
+
+    # ---------------- 圓眼鏡：細框，貼著臉前面，鏡腳到耳朵 ----------------
+    gl = Builder(); GR, GO, GT = 0.092, 0.030, 0.0065
+    for k in (1, -1):
+        ringp = [face_pt(EX * k + GR * math.cos(a), EZ - 0.004 + GR * math.sin(a), GO) for a in [2 * math.pi * i / 28 for i in range(29)]]
+        v, f = tube_along(ringp, [GT] * len(ringp), 6); gl.add(v, f, W_HEAD, 'glasses')
+        a = face_pt((EX + GR) * k, EZ + 0.01, GO); ear = Vector(((head_row(EZ)[0] + 0.01) * k, 0.02, EZ + 0.02))
+        v, f = tube_along([a, a.lerp(ear, 0.5) + Vector((0.012 * k, 0, 0)), ear], [GT * 0.9] * 3, 6); gl.add(v, f, W_HEAD, 'glasses')
+    br = [face_pt(x, EZ + 0.012 + 0.012 * (1 - (x / (EX - GR)) ** 2), GO) for x in np.linspace(-(EX - GR), EX - GR, 7)]
+    v, f = tube_along(br, [GT] * 7, 6); gl.add(v, f, W_HEAD, 'glasses')
+    PARTS['Glasses'] = gl
+
+    # ---------------- 頭髮：蓬鬆的短髮（Hair_messy）。一層比頭大的殼＋一撮一撮的大髮塊 ----------------
+    hair = Builder(); NC, NR = 60, 12; ZT = TOP
+    def hair_end(th):
+        """髮際線的高度：後面到脖子、兩側蓋住耳朵上緣、前面瀏海到眉毛上面，中間分岔。"""
+        sn, c = math.sin(th), math.cos(th)
+        if sn > 0: base = EZ - 0.02 - 0.20 * sn ** 1.5                      # 後面
+        else:
+            fr = (-sn) ** 2.2; base = (EZ - 0.02) * (1 - fr) + (EZ + 0.135) * fr     # 前面：瀏海
+            base += 0.075 * math.exp(-(c / 0.10) ** 2)                      # 中央分岔往上
+        return base + 0.022 * math.sin(th * 11) + 0.012 * math.sin(th * 23 + 1)   # 髮尾一撮一撮
+    def hair_pt(th, t):
+        ze = hair_end(th); z = ZT - (ZT - ze) * t; puff = 1.13 + 0.05 * math.sin(math.pi * min(1, t * 1.1)) + 0.018 * math.sin(th * 7 + t * 3)
+        p = head_pt(th, z, puff, 1.10, 0.02)
+        if t > 0.999: p = head_pt(th, z, 1.015, 1.0, 0.0)                    # 最後一圈收回頭皮，從下面看不會是空的
+        return p
+    ts = [0.0] + [0.04 + 0.92 * (j / (NR - 2)) ** 0.9 for j in range(NR - 1)] + [1.0]
+    rings = [[tuple(hair_pt(2 * math.pi * i / NC, t)) for i in range(NC)] for t in ts]
+    v, f = loft(rings, True, False); hair.add(v, f, W_HEAD, 'hair')
+    def tuft(th, t, dth, dz, out, L, r, flat=0.55):
+        """一撮髮塊：從殼上的 (th, t) 長出去；dth、dz 是方向（繞著頭、往上），out 往外翹，L 長度，r 粗細。"""
+        a = hair_pt(th, t); n = (a - Vector((0, HEAD_CY, HEAD_C))).normalized(); tang = Vector((-math.sin(th), math.cos(th), 0))
+        d = (tang * dth + Vector((0, 0, dz)) + n * out).normalized(); pts = [a - n * 0.03 - d * 0.02, a + d * L * 0.3 + n * 0.012, a + d * L * 0.7 + n * 0.01, a + d * L]
+        v, f = tube_along(pts, [r, r * 1.05, r * 0.78, r * 0.30], 10, [flat] * 4); hair.add(v, f, W_HEAD, 'hair')   # 髮塊的尾巴是圓鈍的葉片，不是尖刺
+    R = D
+    for th, t, dth, dz, out, L, r in [
+        (R(275), 0.07, 0.5, 1.0, 0.3, 0.11, 0.050), (R(235), 0.16, -0.7, 0.5, 0.6, 0.09, 0.060), (R(310), 0.16, 0.7, 0.5, 0.6, 0.09, 0.060),   # 頭頂的翹髮
+        (R(90), 0.12, 0.2, 0.8, 0.7, 0.11, 0.050), (R(140), 0.22, 0.6, 0.3, 0.8, 0.12, 0.055), (R(40), 0.22, -0.6, 0.3, 0.8, 0.12, 0.055),
+        (R(195), 0.55, 0.5, -0.5, 0.6, 0.13, 0.060), (R(345), 0.55, -0.5, -0.5, 0.6, 0.13, 0.060),                                       # 兩側往外蓬
+        (R(170), 0.75, 0.3, -0.8, 0.45, 0.12, 0.055), (R(10), 0.75, -0.3, -0.8, 0.45, 0.12, 0.055),
+        (R(120), 0.80, 0.2, -0.9, 0.35, 0.12, 0.060), (R(60), 0.80, -0.2, -0.9, 0.35, 0.12, 0.060), (R(90), 0.86, 0.0, -1.0, 0.3, 0.11, 0.060),  # 後腦
+        (R(246), 0.70, 0.35, -1.0, 0.12, 0.12, 0.055), (R(294), 0.70, -0.35, -1.0, 0.12, 0.12, 0.055),                                   # 瀏海兩撮
+        (R(225), 0.72, 0.5, -0.9, 0.2, 0.13, 0.055), (R(315), 0.72, -0.5, -0.9, 0.2, 0.13, 0.055)]:
+        tuft(th, t, dth, dz, out, L, r)
+    PARTS['Hair_messy'] = hair
+
+    # ---------------- 衣服：都是從身體的截面往外加一點厚度 ----------------
+    TR = torso[::-1]
+    def torso_row(z): return [float(np.interp(z, TR[:, 0], TR[:, j])) for j in (1, 2, 3)]
+    def torso_ring(z, off, n=40, zz=None):
+        hw, yf, yb = torso_row(z); return ring_pts(0, (yf + yb) / 2, hw + off, (yb - yf) / 2 + off, n, 2.4, z if zz is None else zz)
+    def leg_ring(z, off, n=24, zz=None):
+        r = [float(np.interp(z, legs[::-1, 0], legs[::-1, j])) for j in (1, 2, 3, 4)]
+        return ring_pts(r[0], (r[2] + r[3]) / 2, r[1] + off, leg_depth(z, r[1], r[2], r[3]) + off, n, 2.2, z if zz is None else zz)
+    WL = lambda s_: blend([f'leg.{s_}', f'shin.{s_}'])
+    # 上衣：咖啡色短袖
+    shirt = Builder()
+    v, f = loft([torso_ring(z, 0.014) for z in np.linspace(NECK['z0'] + 0.015, WAIST - 0.20, 16)], False, False); shirt.add(v, f, w_torso, 'shirt')
+    SLV = max(i for i, p in enumerate(path) if p.z > SP['arm_free_z'] - 0.10) + 1
+    for s_, k in (('L', 1), ('R', -1)):
+        mk = (lambda v, f: (v, f)) if k > 0 else mirror
+        v, f = mk(*tube_along(path[:SLV], [r + 0.020 for r in rad[:SLV - 1]] + [rad[SLV - 1] + 0.028], 20)); shirt.add(v, f, blend([f'upper_arm.{s_}', f'lower_arm.{s_}']), 'shirt')
+    PARTS['Top_shirt'] = shirt
+    # 短褲：深咖啡色，褲管到大腿一半，褲腳寬一點
+    shorts = Builder(); SZ0 = WAIST - 0.17; SZ1 = CROTCH * 0.70
+    rings = [torso_ring(z, 0.022) for z in np.linspace(SZ0, float(torso[-1, 0]), 9)]
+    z0 = float(torso[-1, 0]); rings += [[(x * math.cos(a), -0.03 + (y + 0.03) * math.cos(a), z0 - 0.07 * math.sin(a)) for x, y, _ in torso_ring(z0, 0.022)] for a in (0.5, 0.95, 1.3)]
+    v, f = loft(rings, False, True); shorts.add(v, f, w_torso, 'shorts')
+    for s_, k in (('L', 1), ('R', -1)):
+        mk = (lambda v, f: (v, f)) if k > 0 else mirror
+        zs = np.linspace(CROTCH + 0.08, SZ1, 8); v, f = mk(*loft([leg_ring(z, 0.026 + 0.012 * (i / 7) ** 2) for i, z in enumerate(zs)] + [leg_ring(SZ1, 0.052), leg_ring(SZ1 + 0.03, 0.050), leg_ring(SZ1 + 0.03, 0.01)], True, False))
+        shorts.add(v, f, lambda p, s_=s_: {**{'hips': 0.35}, **{b: w * 0.65 for b, w in WL(s_)(p).items()}} if p.z > CROTCH - 0.05 else WL(s_)(p), 'shorts')
+    PARTS['Bottom_shorts'] = shorts
+    # 腰帶＋金色帶扣
+    belt = Builder(); BZ = SZ0 + 0.005
+    v, f = loft([torso_ring(BZ + dz, o) for dz, o in ((0.035, 0.022), (0.035, 0.034), (-0.015, 0.034), (-0.015, 0.022))], False, False); belt.add(v, f, w_torso, 'belt')
+    by = torso_row(BZ)[1] - 0.036
+    for hw_, hz_, dy, m_ in ((0.045, 0.036, 0.0, 'gold'), (0.027, 0.020, -0.004, 'belt')):
+        q = [(-hw_, by + dy, BZ + 0.01 - hz_), (hw_, by + dy, BZ + 0.01 - hz_), (hw_, by + dy, BZ + 0.01 + hz_), (-hw_, by + dy, BZ + 0.01 + hz_)]
+        belt.add(q + [(x, y + 0.012, z) for x, y, z in q], [[0, 1, 2, 3], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], w_torso, m_)
+    PARTS['Acc_belt'] = belt
+    # 披肩：米白色，蓋住肩膀到上臂，前面一顆金色扣子，領子翻下來
+    cape = Builder(); shr = np.array(SP['shoulder_rows']); CZ1 = SP['arm_free_z'] - 0.01; CZ0 = NECK['z0'] + 0.05
+    def cape_r(z):
+        """那個高度披肩要多寬：蓋過肩膀和手臂的外緣。"""
+        ox = float(np.interp(z, shr[::-1, 0], shr[::-1, 1])) if z >= shr[-1, 0] else float(np.interp(z, ap[::-1, 0], ap[::-1, 1] + ap[::-1, 2]))
+        hw, yf, yb = torso_row(min(z, NECK['z0'])); return max(ox, hw) + 0.03, (yb - yf) / 2 + 0.045, (yf + yb) / 2
+    NCc = 56; rings = []
+    for j, t in enumerate(np.linspace(0, 1, 11)):
+        z = CZ0 - (CZ0 - CZ1) * t; rx, ry, cy = cape_r(z); fl = 0.045 * t ** 2
+        if j == 0: rx, ry = NECK['r'] + 0.035, NECK['r'] + 0.04
+        ring = []
+        for i in range(NCc):
+            th = 2 * math.pi * i / NCc; c, sn = math.cos(th), math.sin(th); kk = (abs(c) ** 2.2 + abs(sn) ** 2.2) ** (-1 / 2.2)
+            wave = 1 + 0.02 * t * math.sin(th * 8); dip = 0.05 * t * (abs(c) ** 3)                 # 下襬微微起伏，兩側（肩膀）垂得比較低
+            ring.append(((rx + fl) * c * kk * wave, cy + (ry + fl) * sn * kk * wave, z - dip))
+        rings.append(ring)
+    rings.append([(x * 0.93, cy + (y - cy) * 0.93, z + 0.012) for x, y, z in rings[-1]])            # 下襬往內摺一圈，看起來有厚度
+    def w_cape(p):
+        a = min(0.55, max(0.0, (abs(p.x) - 0.12) / 0.22)) * min(1.0, max(0.0, (CZ0 - p.z) / 0.15)); s_ = 'L' if p.x > 0 else 'R'
+        return {'spine': 1 - a, f'upper_arm.{s_}': a}
+    v, f = loft(rings, False, False); cape.add(v, f, w_cape, 'cape')
+    col = [[((NECK['r'] + o) * math.cos(2 * math.pi * i / 28), -0.02 + (NECK['r'] + o) * 1.05 * math.sin(2 * math.pi * i / 28), z) for i in range(28)] for z, o in ((CZ0 + 0.055, 0.022), (CZ0 + 0.03, 0.05), (CZ0 - 0.012, 0.085), (CZ0 - 0.02, 0.05))]
+    v, f = loft(col, False, False); cape.add(v, f, {'spine': 1.0}, 'cape')
+    cy_ = cape_r(CZ0 - 0.06)[2] - cape_r(CZ0 - 0.06)[1] - 0.012
+    v, f = loft([ring_pts(0, cy_ - 0.012 * math.sin(a), 0.034 * math.cos(a) + 1e-3, 1e-3, 16, 2, CZ0 - 0.06) for a in (0.0, 0.5, 1.0, 1.4)], True, True)
+    v = [(x, cy_ - 0.016 * (1 - (x / 0.035) ** 2 - ((z - (CZ0 - 0.06)) / 0.035) ** 2), z) for x, y, z in [(0.034 * r_ * math.cos(a), 0, CZ0 - 0.06 + 0.034 * r_ * math.sin(a)) for r_ in (1.0, 0.6) for a in [2 * math.pi * i / 16 for i in range(16)]]] + [(0, cy_ - 0.016, CZ0 - 0.06)]
+    f = [[i, (i + 1) % 16, 16 + (i + 1) % 16, 16 + i] for i in range(16)] + [[32, 16 + i, 16 + (i + 1) % 16] for i in range(16)]
+    cape.add(v, f, {'spine': 1.0}, 'gold')
+    PARTS['Acc_cape'] = cape
+    # 襪子和靴子
+    socks = Builder(); boots = Builder(); FT = float(legs[-1, 0])
+    for s_, k in (('L', 1), ('R', -1)):
+        mk = (lambda v, f: (v, f)) if k > 0 else mirror
+        zs = np.linspace(0.37, max(FT, 0.20), 7); v, f = mk(*loft([leg_ring(0.37, 0.004), leg_ring(0.37, 0.024)] + [leg_ring(z, 0.024 if i < 2 else 0.016) for i, z in enumerate(zs)], False, False)); socks.add(v, f, {f'shin.{s_}': 1.0}, 'sock')
+        v, f = mk(*foot_mesh(1.16, 1.22, 0.022, False, N=24, M=12, ext=0.03, dz=-0.004)); boots.add(v, f, {f'foot.{s_}': 1.0}, 'boot')
+        zs = np.linspace(0.245, max(FT, 0.12), 5); v, f = mk(*loft([leg_ring(0.245, 0.012), leg_ring(0.245, 0.045)] + [leg_ring(z, 0.045) for z in zs] + [leg_ring(max(FT, 0.12), 0.045, zz=0.06)], False, False)); boots.add(v, f, lambda p, s_=s_: {f'shin.{s_}': 0.5, f'foot.{s_}': 0.5} if p.z > 0.16 else {f'foot.{s_}': 1.0}, 'boot')
+        v, f = mk(*foot_mesh(1.16, 1.22, 0.034, False, 0.38, 0.58, False, N=24, M=12, ext=0.03, dz=-0.004)); v = [(x, y, z) for x, y, z in v]; boots.add(v, f, {f'foot.{s_}': 1.0}, 'gold')
+        sole = mk(*foot_mesh(1.20, 0.22, 0.030, False, N=20, M=10, ext=0.034, dz=-0.008)); boots.add(sole[0], sole[1], {f'foot.{s_}': 1.0}, 'sole')
+    PARTS['Acc_socks'] = socks; PARTS['Shoes_boots'] = boots
+    # 側背包：包在右邊屁股旁，背帶從左肩斜過胸前
+    bag = Builder(); BX, BZc = -(torso_row(SZ0 - 0.06)[0] + 0.075), SZ0 - 0.07
+    v, f = loft([ring_pts(BX, -0.045, 0.058 * s_, 0.105 * s_, 20, 3.0, BZc + dz) for dz, s_ in ((0.085, 0.55), (0.075, 0.95), (0.0, 1.0), (-0.07, 0.97), (-0.085, 0.6))], True, True); bag.add(v, f, {'hips': 1.0}, 'bag')
+    v, f = loft([ring_pts(BX - 0.012, -0.045, 0.058 * s_, 0.110 * s_, 20, 3.0, BZc + dz) for dz, s_ in ((0.088, 0.55), (0.078, 0.98), (0.01, 1.0), (0.0, 0.9))], True, True); bag.add(v, f, {'hips': 1.0}, 'belt')
+    v, f = loft([ring_pts(BX - 0.068, -0.045, 1e-3 + 0.004 * j, 0.018, 8, 2, BZc + 0.012 + dz) for j, dz in enumerate((0.02, -0.02))], True, True); bag.add(v, f, {'hips': 1.0}, 'gold')
+    def strap(front):
+        pts = []
+        for t in np.linspace(0, 1, 9):
+            z = (NECK['z0'] - 0.01) * (1 - t) + (BZc + 0.07) * t; hw, yf, yb = torso_row(min(z, NECK['z0'])); x = 0.10 * (1 - t) + (BX + 0.03) * t
+            u = min(0.98, abs(x) / (hw + 0.03)); ry = (yb - yf) / 2 + 0.034; cy = (yf + yb) / 2
+            if z > CZ1 - 0.05: ry = max(ry, cape_r(max(z, CZ1))[1] + 0.045 * ((CZ0 - max(z, CZ1)) / (CZ0 - CZ1)) ** 2 + 0.022)   # 背帶壓在披肩外面
+            pts.append(Vector((x, cy + (-1 if front else 1) * ry * (1 - u ** 2.4) ** (1 / 2.4), z)))
+        return tube_along(pts, [0.016] * 9, 8, [0.35] * 9)
+    for fr in (True, False): v, f = strap(fr); bag.add(v, f, w_torso, 'belt')
+    PARTS['Acc_bag'] = bag
+
+ORIENT = {'Face_sleepy': 'head'}
+for name, B in PARTS.items(): make_object(name, B, ORIENT.get(name))
+ob = OBS[0]
 
 # ---------------- 動作（跟 build_char.py 同一套：名稱、骨頭、1 秒循環） ----------------
 for pb in ob_arm.pose.bones: pb.rotation_mode = 'XYZ'
@@ -331,12 +546,12 @@ bpy.context.view_layer.update()
 
 # ---------------- 匯出 ----------------
 bpy.ops.object.select_all(action='DESELECT')
-for o in [ob_arm, ob] + MO: o.select_set(True)
+for o in [ob_arm] + OBS + MO: o.select_set(True)
 bpy.context.view_layer.objects.active = ob_arm
 glb = os.path.join(OUT, 'avatar3.glb')
 bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
                           export_animations=True, export_skins=True, export_animation_mode='ACTIONS')
-nt = sum(len(p.vertices) - 2 for p in me.polygons)
+me = ob.data; nt = sum(len(p.vertices) - 2 for o in OBS for p in o.data.polygons)
 print('avatar3.glb', round(os.path.getsize(glb) / 1024), 'KB', nt, '三角形', '腰', round(WAIST, 3), '腿中心', round(LX, 3))
 
 # ---------------- 剪影疊圖：正面、側面的輪廓跟設定圖比 ----------------

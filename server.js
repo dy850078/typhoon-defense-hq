@@ -803,6 +803,22 @@ function startNewworldNet() {
     if (!nw.sockets.size && nwBots.length) { nwBots.forEach(b => nwPlayers.delete(b.id)); nwBots.length = 0; }   // 沒有人在了就把假人收掉
     if (nwPlayers.size > 1) nw.volatile.emit('state', [...nwPlayers.values()].map(q => [q.id, q.x, q.z, q.f, q.mv, q.fm, q.g, q.p || 0])); }, 100);
 }
+// 模型展示間（public/nw-lab.html）：newworld/assets/lab/ 裡還在試做、沒進遊戲的模型，跟遊戲現在用的 char.glb 並排看；只給管理員
+const NW_LAB = process.env.NW_LAB_DIR || path.join(__dirname, 'newworld', 'assets', 'lab');   // NW_LAB_DIR：審稿圖腳本用暫存資料夾
+app.get('/api/newworld/lab/:file', (req, res) => {
+  const u = accounts.byToken(bearer(req));
+  if (!u) return res.status(401).json({ ok: false });
+  if (!u.admin) return res.status(403).json({ ok: false });
+  res.set('Cache-Control', 'private, no-cache');
+  if (req.params.file === 'list') {
+    let names = []; try { names = fs.readdirSync(NW_LAB).filter(n => /^[a-z0-9_-]+\.glb$/.test(n)).sort(); } catch (e) {}
+    return res.json({ ok: true, files: ['char.glb'].concat(names) });
+  }
+  const name = req.params.file;
+  if (name === 'char.glb') return res.type('model/gltf-binary').sendFile(path.join(__dirname, 'newworld', 'assets', 'char.glb'));
+  if (!/^[a-z0-9_-]+\.glb$/.test(name)) return res.status(404).json({ ok: false });
+  res.type('model/gltf-binary').sendFile(path.join(NW_LAB, name), (err) => { if (err && !res.headersSent) res.status(404).json({ ok: false }); });
+});
 app.get('/api/newworld/:file', (req, res) => {
   const f = NEWWORLD_FILES[req.params.file];
   if (!f) return res.status(404).json({ ok: false });

@@ -62,15 +62,20 @@ def loft(rings, cap_top=True, cap_bot=True):
         f += [[k, o + i, o + (i + 1) % n] for i in range(n)]
     return v, f
 
-def tube_along(path, radii, n=16, flat=None):
-    """沿著一條路徑（點的列表）做管子；radii 每個點的半徑；flat 每個點前後要壓扁多少（手掌）。"""
+def tube_along(path, radii, n=16, flat=None, mod=None):
+    """沿著一條路徑（點的列表）做管子；radii 每個點的半徑（垂直路徑的方向）；flat 每個點前後的厚度倍數；
+    mod(i, 角度) 回傳那個點要往內縮多少倍（手指之間的溝）。side 是朝外的方向（角色左手），fwd 是前後。"""
     rings = []
     for i, p in enumerate(path):
         p = Vector(p); a = Vector(path[max(0, i - 1)]); b = Vector(path[min(len(path) - 1, i + 1)])
         t = (b - a).normalized(); side = t.cross(Vector((0, 1, 0))).normalized(); fwd = side.cross(t).normalized()
-        r = radii[i]; fl = flat[i] if flat else 1.0
-        rings.append([tuple(p + side * (r * math.cos(2 * math.pi * k / n)) + fwd * (r * fl * math.sin(2 * math.pi * k / n))) for k in range(n)])
+        r = radii[i]; fl = flat[i] if flat else 1.0; ring = []
+        for k in range(n):
+            th = 2 * math.pi * k / n; m = mod(i, th) if mod else 1.0
+            ring.append(tuple(p + side * (r * m * math.cos(th)) + fwd * (r * fl * m * math.sin(th))))
+        rings.append(ring)
     return loft(rings)
+def mirror(v, f): return [(-p[0], p[1], p[2]) for p in v], [list(reversed(q)) for q in f]
 
 # ---------------- 量好的規格 → 各部位 ----------------
 TOP = SP['top']; CHIN = SP['chin_z']; CROTCH = SP['crotch_z']
@@ -127,8 +132,13 @@ RA = float(np.median(ap[:20, 2])); sh = np.array(SP['shoulder_rows'])
 sh = sh[sh[:, 1] - RA > 0.11]                       # 外緣夠寬的地方才算手臂（上面是脖子跟斜肩）
 shp = [Vector((x - RA, -0.02, z)) for z, x in smooth(sh, 5)[::4]]
 SH = shp[0] - Vector((0.03, 0, 0.02))
-path = [SH] + shp[1:] + [Vector((x, -0.02, z)) for z, x, _ in ap[::5]]
-rad = [RA * 0.92] * len(shp) + [max(0.03, r) for r in ap[::5, 2]]
+step = 4
+path = [SH] + shp[1:] + [Vector((x, -0.02, z)) for z, x, _ in ap[::step]]
+hwid = [RA * 0.92] * len(shp) + [max(0.012, r) for r in ap[::step, 2]]
+# 量到的是「水平」的半寬；手臂是斜的，管子的半徑要乘上傾斜的角度，不然會太粗
+def tan_z(i):
+    t = (path[min(len(path) - 1, i + 1)] - path[max(0, i - 1)]).normalized(); return max(0.6, abs(t.z))
+rad = [hwid[i] * tan_z(i) for i in range(len(path))]
 L = [0] + list(np.cumsum([(path[i + 1] - path[i]).length for i in range(len(path) - 1)]))
 WR_I = len(rad) - 1 - int(np.argmin(rad[::-1][3:len(rad) // 2 + 3])) - 3     # 手腕：下半段最細的地方
 ELBOW = path[0].lerp(path[WR_I], 0.5); WRIST = path[WR_I]; TIP = path[-1]
@@ -152,20 +162,62 @@ def blend(names):
         return {b: x / t for b, x in ws.items()}
     return w
 
+# ---- 腿：小腿以下用側面量到的前後厚度（小腿肚、腳踝）；大腿上面側面被屁股和手擋住，用固定厚度 ----
+def leg_depth(z, hw, yf, yb):
+    t = min(1.0, max(0.0, (0.70 - z) / 0.10)); t = t * t * (3 - 2 * t)
+    return (1 - t) * min((yb - yf) / 2, LEG_DEPTH / 2, hw * 1.25) + t * (yb - yf) / 2
+# ---- 腳：從腳跟到腳尖一圈一圈（側面量腳背的高度、正面量寬度），腳底平的，前面壓出腳趾的溝 ----
+fs = np.array(SP['foot_side']); fs = fs[np.argsort(fs[:, 0])]
+mid = (fs[0, 0] + fs[-1, 0]) / 2
+fs = fs[fs[:, 1] > np.where(fs[:, 0] < mid, 0.045, 0.085)]  # 太矮的是地上的影子，不是腳（腳跟是直的，門檻高一點）
+fs[:, 1] = np.minimum(gaussian_filter1d(fs[:, 1], 2.0), ANKLE + 0.02)
+TOE_Y, HEEL_Y = float(fs[0, 0]), float(fs[-1, 0]); FLEN = HEEL_Y - TOE_Y
+FW = float(np.median(feet[:, 2])); FX = float(np.median(feet[:, 1]))
+def foot_mesh():
+    N, M = 44, 18; rings = []
+    us = [0.5 - 0.5 * math.cos(math.pi * (j + 0.5) / M) for j in range(M)]            # 腳尖、腳跟兩頭比較密，收成圓的
+    for u in us:
+        y = TOE_Y + FLEN * u; h = float(np.interp(y, fs[:, 0], fs[:, 1]))
+        w = FW * (0.80 + 0.20 * math.sin(math.pi * min(1.0, u / 0.72) * 0.5) ** 0.6 * (1 - 0.30 * max(0.0, (u - 0.45) / 0.55)))   # 前掌寬、腳跟窄
+        endcap = min(1.0, math.sin(math.pi * u) / 0.22) ** 0.5                        # 只有最前面和最後面收圓
+        w *= endcap; h = max(0.02, h * (0.72 + 0.28 * endcap))
+        ring = []
+        for i in range(N):
+            th = 2 * math.pi * i / N; c, sn = math.cos(th), math.sin(th); kk = (abs(c) ** 2.5 + abs(sn) ** 2.5) ** (-1 / 2.5)
+            x = FX + w * c * kk; zz = h / 2 + (h / 2) * sn * kk
+            if u < 0.30 and sn > -0.2:                                                # 腳趾：四條溝，往下、往後凹一點
+                g = sum(math.exp(-(((x - FX) / FW - gi) / 0.07) ** 2) for gi in (-0.52, -0.18, 0.16, 0.5)) * math.sin(math.pi * min(1.0, max(0.0, (u - 0.03) / 0.24))) ** 0.8
+                zz -= 0.014 * g * max(0.0, sn)
+            if u < 0.5: zz = zz * (1 - 0.3 * (1 - endcap)) + 0.3 * (1 - endcap) * h * 0.6   # 腳尖前面是圓的，底下也收起來一點
+            ring.append((x, y, max(0.0, zz)))
+        rings.append(ring)
+    return loft(rings, True, True)
+# ---- 手：手腕以下是連指手套的形狀（手背朝外、前後比較寬），外側和指尖壓出三條手指的溝，再加一根拇指 ----
+NH = len(path) - WR_I
+def hand_flat(i): return 1.0 if i < WR_I else 1.0 + 0.26 * math.sin(math.pi * min(1.0, (i - WR_I) / max(1, NH - 1)) ** 0.8 * 0.62)
+def hand_groove(i, th):
+    if i < WR_I + NH * 0.45: return 1.0
+    a = min(1.0, (i - WR_I - NH * 0.45) / (NH * 0.2)); c, sn = math.cos(th), math.sin(th)
+    if c < -0.35: return 1.0                                                           # 手心那面不壓
+    g = sum(math.exp(-((sn - gi) / 0.11) ** 2) for gi in (-0.52, 0.0, 0.52))
+    return 1.0 - 0.13 * a * g * min(1.0, (c + 0.35) / 0.5)
+def arm_mesh():
+    return tube_along(path, rad, 28, [hand_flat(i) for i in range(len(path))], hand_groove)
+def thumb_mesh():
+    i0 = WR_I + max(1, int(NH * 0.22)); p = path[i0]; t = (path[min(len(path) - 1, i0 + 2)] - path[i0 - 1]).normalized()
+    side = t.cross(Vector((0, 1, 0))).normalized(); fwd = side.cross(t).normalized(); r = rad[i0]
+    a = p - fwd * (r * hand_flat(i0) * 0.72) - side * (r * 0.25); d = (t * 0.80 - fwd * 0.52 - side * 0.28).normalized()
+    pts = [a - d * 0.02, a + d * 0.025, a + d * 0.06, a + d * 0.088, a + d * 0.102]
+    return tube_along(pts, [0.026, 0.031, 0.030, 0.022, 0.009], 12)
+
 for s, k in (('L', 1), ('R', -1)):
-    # 腿：上面插進身體一點
-    rings = [ring_pts(x * k, (yf + yb) / 2, hw, min((yb - yf) / 2, LEG_DEPTH / 2, hw * 1.25), 24, 2.2, z) for z, x, hw, yf, yb in legs]
-    top = ring_pts(legs[0, 1] * k, -0.03, legs[0, 2] * 0.9, LEG_DEPTH / 2 * 0.9, 24, 2.2, CROTCH + 0.12)
-    v, f = loft([top] + rings, True, True); body.add(v, f, blend([f'leg.{s}', f'shin.{s}']))
-    # 腳：側面看到的腳掌長度、正面看到的寬度，一圈一圈往下，腳底平的
-    fr = smooth(feet, 3); rings = []
-    for z, x, hw, yf, yb in fr:
-        rings.append(ring_pts(x * k, (yf + yb) / 2, hw, (yb - yf) / 2, 20, 2.6, max(z, 0.0)))
-    v, f = loft(rings, True, True); body.add(v, f, {f'foot.{s}': 1.0})
-    # 手臂和手（手掌前後扁一點）
-    pk = [Vector((p.x * k, p.y, p.z)) for p in path]
-    flat = [1.0 if i < WR_I else 0.72 for i in range(len(pk))]
-    v, f = tube_along(pk, rad, 20, flat); body.add(v, f, blend([f'upper_arm.{s}', f'lower_arm.{s}', f'hand.{s}']))
+    mk = (lambda v, f: (v, f)) if k > 0 else mirror
+    rings = [ring_pts(x, (yf + yb) / 2, hw, leg_depth(z, hw, yf, yb), 24, 2.2, z) for z, x, hw, yf, yb in legs]
+    top = ring_pts(legs[0, 1], -0.03, legs[0, 2] * 0.9, LEG_DEPTH / 2 * 0.9, 24, 2.2, CROTCH + 0.12)   # 腿的上面插進身體一點
+    v, f = mk(*loft([top] + rings, True, True)); body.add(v, f, blend([f'leg.{s}', f'shin.{s}']))
+    v, f = mk(*foot_mesh()); body.add(v, f, {f'foot.{s}': 1.0})
+    v, f = mk(*arm_mesh()); body.add(v, f, blend([f'upper_arm.{s}', f'lower_arm.{s}', f'hand.{s}']))
+    v, f = mk(*thumb_mesh()); body.add(v, f, {f'hand.{s}': 1.0})
 
 # ---------------- 建網格 ----------------
 MAT = bpy.data.materials.new('skin'); MAT.diffuse_color = (0.75, 0.73, 0.70, 1)

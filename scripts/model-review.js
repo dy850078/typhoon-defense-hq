@@ -6,6 +6,7 @@
 //     --left char.glb               左邊放什麼來比（預設遊戲現在的人物；--left none 不放）
 //     --leftparts Hair_bob,...      左邊人物的零件
 //   OUT=資料夾（預設 系統暫存/model-review-<檔名>）
+//   QUICK=1                       只拍四個角度、外框、臉（改模型時快速看）
 //   BPY_PYTHON=/路徑/python        有裝 bpy（pip install bpy==5.3.0）的 Python；有的話會再跑 Blender 技能包的模型檢查
 //
 // 做法：開一個暫時的伺服器（資料在暫存資料夾），用無頭瀏覽器打開模型展示間（public/nw-lab.html），
@@ -63,10 +64,10 @@ async function main() {
   const budget = (await pg.evaluate(() => window.LAB.budget()))[1], clips = (await pg.evaluate(() => window.LAB.clips()))[1];
   // 2. 動作分格（每個動作 5 格，斜前）
   await set(pg, { view: 'q34' });
-  for (const [c, dur] of clips.slice(0, 6)) for (let k = 0; k < 5; k++) { await set(pg, { anim: c, t: dur * k / 5 }); await shot(pg, `5-${c}-${k}`, `${c} ${k + 1}/5`, '動作：' + c); }
+  if (!process.env.QUICK) for (const [c, dur] of clips.slice(0, 6)) for (let k = 0; k < 5; k++) { await set(pg, { anim: c, t: dur * k / 5 }); await shot(pg, `5-${c}-${k}`, `${c} ${k + 1}/5`, '動作：' + c); }
   const errs = pg.errors.slice();
   // 3. 跟遊戲現在的人物並排
-  if (LEFT !== 'none') { pg = await open(900, 860); await set(pg, { left: LEFT, anim: 'idle', t: 0 });
+  if (LEFT !== 'none' && !process.env.QUICK) { pg = await open(900, 860); await set(pg, { left: LEFT, anim: 'idle', t: 0 });
     for (const [v, l] of [['front', '正面'], ['q34', '斜前'], ['side', '側面']]) { await set(pg, { view: v }); await shot(pg, '4-pair-' + v, '左：遊戲現在／右：新模型（' + l + '）', '跟遊戲人物並排'); } }
   // 4. 遊戲鏡頭（手機大小，iPhone 13 的畫面比例）
   pg = await open(390, 844, 2); if (LEFT !== 'none') await set(pg, { left: LEFT });

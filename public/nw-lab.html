@@ -33,7 +33,7 @@
     <div class="row" id="views"></div>
     <div class="row">
       <label><input type="checkbox" id="line" checked> 外框</label>
-      <label><input type="checkbox" id="norm" checked> 縮成遊戲高度</label>
+      <label><input type="checkbox" id="norm" checked> 遊戲裡的大小</label>
       <select id="anim"></select><button id="play">暫停</button>
     </div>
     <div class="slot" id="slot0"></div>
@@ -95,7 +95,8 @@
       const both = slots.filter(s => s.root);
       both.forEach((s, j) => {
         s.g.scale.setScalar(1); s.g.position.set(0, 0, 0); s.g.updateMatrixWorld(true);
-        const b = new THREE.Box3(); s.g.traverse(o => { if (o.isMesh && o.visible && o.material.side !== THREE.BackSide) b.expandByObject(o); });
+        // 跟遊戲一樣：用整個模型檔（包含沒顯示的零件）的高度縮放，所以並排的大小就是遊戲裡的大小
+        const b = new THREE.Box3(); s.g.traverse(o => { if (o.isMesh && o.material.side !== THREE.BackSide) b.expandByObject(o, false); });
         const h = Math.max(0.01, b.max.y - b.min.y); s.h = h; s.k = S.norm ? STYLE.height / h : 1; s.g.scale.setScalar(s.k);
         s.root.position.x = both.length > 1 ? (j ? 0.85 : -0.85) : 0; s.root.rotation.y = S.yaw;
       });

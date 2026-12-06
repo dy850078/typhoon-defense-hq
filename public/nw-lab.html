@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="robots" content="noindex">
+  <title>模型展示間｜這不是一個單純的派對</title>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <style>
+    /* 模型展示間：管理員看試做中的 3D 模型，用遊戲的畫法（public/nw-style.js），跟遊戲現在的人物並排 */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f1dc; color: #2b2a33;
+      font: 13px/1.4 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; touch-action: none; }
+    canvas { position: fixed; inset: 0; display: block; }
+    [hidden] { display: none !important; }
+    #msg { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; }
+    #ui { position: fixed; left: 8px; top: 8px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+      background: rgba(251,246,233,.92); border: 1.5px solid rgba(43,42,51,.45); border-radius: 12px 9px 14px 10px; padding: 8px 10px; }
+    #ui.fold > :not(#ui-top) { display: none; }
+    #ui-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+    .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 5px 0; }
+    .slot { border-top: 1px dashed rgba(43,42,51,.3); padding-top: 4px; margin-top: 6px; }
+    button, select { font: inherit; font-size: 12px; padding: 2px 7px; border: 1px solid rgba(43,42,51,.45); border-radius: 7px; background: #fffaf0; color: inherit; }
+    button.on { background: #e8a23c; color: #fff; }
+    label { white-space: nowrap; }
+    #info { font-size: 11px; white-space: pre-line; color: #5b4636; }
+  </style>
+</head>
+<body>
+  <div id="msg">載入中…</div>
+  <div id="ui" hidden>
+    <div id="ui-top"><span>模型展示間</span><button id="fold" title="收起">−</button></div>
+    <div class="row" id="views"></div>
+    <div class="row">
+      <label><input type="checkbox" id="line" checked> 外框</label>
+      <label><input type="checkbox" id="norm" checked> 縮成遊戲高度</label>
+      <select id="anim"></select><button id="play">暫停</button>
+    </div>
+    <div class="slot" id="slot0"></div>
+    <div class="slot" id="slot1"></div>
+    <div id="info"></div>
+  </div>
+  <script src="account.js"></script>
+  <script type="importmap">{ "imports": { "three": "/vendor3/three.module.js" } }</script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from '/vendor3/jsm/loaders/GLTFLoader.js';
+    import * as SkeletonUtils from '/vendor3/jsm/utils/SkeletonUtils.js';
+    import { STYLE, addLights, styleModel, budget } from '/nw-style.js';
+    const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search);
+    const token = window.HQ_ACCOUNT ? HQ_ACCOUNT.token() : '';
+    const say = (t) => { $('msg').hidden = false; $('msg').textContent = t; };
+    if (!token) { say('要先用管理員帳號登入。'); throw new Error('no token'); }
+    const api = (f) => fetch('/api/newworld/lab/' + f, { headers: { Authorization: 'Bearer ' + token } });
+
+    const r0 = await api('list');
+    if (r0.status !== 200) { say(r0.status === 403 ? '只有管理員能進模型展示間。' : '要先用管理員帳號登入。'); throw new Error('denied'); }
+    const FILES = (await r0.json()).files;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(STYLE.sky);
+    const camera = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 0.1, 200);
+    addLights(scene);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshToonMaterial({ color: STYLE.ground }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+    const cache = {};
+    const load = (f) => cache[f] || (cache[f] = api(f).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Promise(ok => new GLTFLoader().parse(b, '', ok, () => ok(null)))));
+    const PART = /^(Body|Shoes|Glasses|Bottom_|Top_|Hair_|Face_|Acc_|Look_|Eyes|Brows|Mouth|Cape|Bag|Belt|Socks)/;
+
+    // 兩個位置：左邊預設是遊戲現在的人物，右邊是試做的模型
+    const S = { view: q.get('view') || 'front', line: q.get('line') !== '0', norm: q.get('norm') !== '0', anim: q.get('anim') || 'idle', play: q.get('t') === null, t: +(q.get('t') || 0), yaw: 0 };
+    const slots = [{ file: q.get('left') ?? 'char.glb' }, { file: q.get('right') ?? (FILES.find(f => f !== 'char.glb') || '') }];
+
+    async function fill(i) {
+      const s = slots[i]; if (s.root) { scene.remove(s.root); s.root = null; s.mixer = null; }
+      if (!s.file) { draw(); return; }
+      const gl = await load(s.file); if (!gl) { say('讀不到 ' + s.file); return; }
+      const g = SkeletonUtils.clone(gl.scene), root = new THREE.Group(); root.add(g); scene.add(root);
+      s.root = root; s.g = g; s.look = styleModel(g, { line: S.line }); s.clips = gl.animations;
+      s.mixer = new THREE.AnimationMixer(g); s.acts = {}; gl.animations.forEach(a => { s.acts[a.name] = s.mixer.clipAction(a); });
+      // 零件：同一類（Hair_、Top_…）一次顯示一個，其他是開關
+      s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') ? o.name.split('_')[0] + '_' : o.name; (s.parts[k] = s.parts[k] || []).push(o); } });
+      const want = (q.get('parts' + i) || '').split(',').filter(Boolean);
+      for (const k in s.parts) { const list = s.parts[k];
+        if (list.length > 1) { const pick = want.length ? list.find(o => want.includes(o.name)) : (list.find(o => /Hair_bowl|Top_tee|Face_smile/.test(o.name)) || list[0]); list.forEach(o => { o.visible = o === pick; }); }
+        else if (want.length && k !== 'Body') list[0].visible = want.includes(list[0].name) || !/Glasses|Acc_/.test(k); }
+      if (!want.length) for (const k in s.parts) if (/^Acc_$/.test(k)) s.parts[k].forEach(o => { o.visible = false; });
+      fit(); slotUI(i); animUI(); applyAnim(); applyLines(); draw();
+    }
+    function fit() {
+      const both = slots.filter(s => s.root);
+      both.forEach((s, j) => {
+        s.g.scale.setScalar(1); s.g.position.set(0, 0, 0); s.g.updateMatrixWorld(true);
+        const b = new THREE.Box3(); s.g.traverse(o => { if (o.isMesh && o.visible && o.material.side !== THREE.BackSide) b.expandByObject(o); });
+        const h = Math.max(0.01, b.max.y - b.min.y); s.h = h; s.k = S.norm ? STYLE.height / h : 1; s.g.scale.setScalar(s.k);
+        s.root.position.x = both.length > 1 ? (j ? 0.85 : -0.85) : 0; s.root.rotation.y = S.yaw;
+      });
+    }
+    function applyLines() { slots.forEach(s => { if (s.look) s.look.lines.forEach(l => { l.visible = S.line && l.userData.src.visible; }); }); }
+    function applyAnim() {
+      slots.forEach(s => { if (!s.mixer) return; s.mixer.stopAllAction(); const a = s.acts[S.anim] || s.acts.idle; if (a) { a.play(); s.mixer.setTime(S.t % (a.getClip().duration || 1)); } });
+    }
+    // 鏡頭：正面／斜前／側面／背面／臉部特寫／遊戲鏡頭（跟遊戲一樣的距離和俯角）
+    const VIEWS = { front: ['正面', 0], q34: ['斜前', 0.62], side: ['側面', Math.PI / 2], back: ['背面', Math.PI], face: ['臉', 0.35], game: ['遊戲鏡頭', 0.62] };
+    function placeCam() {
+      const W = innerWidth, H = innerHeight, asp = W / H; camera.aspect = asp; camera.updateProjectionMatrix();
+      const a = VIEWS[S.view] ? VIEWS[S.view][1] : 0, n = slots.filter(s => s.root).length, wide = n > 1 ? 1.9 : 1;
+      if (S.view === 'game') { const far = asp < 1 ? Math.pow(1 / asp, 0.75) : 1; camera.position.set(Math.sin(a) * 30 * far, 10.5 * far, Math.cos(a) * 30 * far); camera.lookAt(0, 1.3, 0); return; }
+      if (S.view === 'face') { const Hh = STYLE.height, d = (n > 1 ? 4.4 : 2.7) * Math.max(1, 0.8 / asp); camera.position.set(Math.sin(a) * d, 0.74 * Hh, Math.cos(a) * d); camera.lookAt(0, 0.72 * Hh, 0); return; }   // 臉：看人物上面四分之一
+      const d = Math.max(5.4, (n > 1 ? 3.9 : 1.7) / (2 * Math.tan(14 * Math.PI / 180) * asp)); camera.position.set(Math.sin(a) * d, 1.15, Math.cos(a) * d); camera.lookAt(0, 1.08, 0);
+    }
+    function info() {
+      $('info').textContent = slots.map(s => { if (!s.root) return ''; const b = budget(s.g);
+        return `${s.file}：${b.tris.toLocaleString()} 面、${b.draws} 次繪製（＋外框 ${b.lineDraws}）、${b.mats} 種材質、${b.bones} 根骨頭、原始高度 ${s.h.toFixed(2)}`; }).filter(Boolean).join('\n');
+    }
+    let last = performance.now();
+    function draw() { placeCam(); renderer.render(scene, camera); info(); }
+    function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (S.play) slots.forEach(s => s.mixer && s.mixer.update(dt)); draw(); requestAnimationFrame(loop); }
+
+    // ---- 介面 ----
+    function viewUI() { $('views').innerHTML = ''; for (const k in VIEWS) { const b = document.createElement('button'); b.textContent = VIEWS[k][0]; b.className = S.view === k ? 'on' : ''; b.onclick = () => { S.view = k; viewUI(); }; $('views').appendChild(b); } }
+    function animUI() { const names = [...new Set(slots.flatMap(s => (s.clips || []).map(c => c.name)))]; $('anim').innerHTML = names.map(n => `<option ${n === S.anim ? 'selected' : ''}>${n}</option>`).join(''); }
+    function slotUI(i) {
+      const s = slots[i], el = $('slot' + i); el.innerHTML = '';
+      const sel = document.createElement('select'); sel.innerHTML = '<option value="">（空）</option>' + FILES.map(f => `<option ${f === s.file ? 'selected' : ''}>${f}</option>`).join('');
+      sel.onchange = () => { s.file = sel.value; fill(i); }; const r = document.createElement('div'); r.className = 'row'; r.append(i ? '右：' : '左：', sel); el.appendChild(r);
+      if (!s.parts) return; const pr = document.createElement('div'); pr.className = 'row'; el.appendChild(pr);
+      for (const k in s.parts) { const list = s.parts[k];
+        if (list.length > 1) { const ps = document.createElement('select'); ps.innerHTML = list.map(o => `<option ${o.visible ? 'selected' : ''}>${o.name}</option>`).join('') + (/Hair_|Acc_|Face_/.test(k) ? '<option value="">（無）</option>' : '');
+          ps.onchange = () => { list.forEach(o => { o.visible = o.name === ps.value; }); fit(); applyLines(); }; pr.appendChild(ps); }
+        else { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = list[0].visible; c.onchange = () => { list[0].visible = c.checked; fit(); applyLines(); }; l.append(c, ' ' + list[0].name); pr.appendChild(l); } }
+    }
+    $('line').checked = S.line; $('norm').checked = S.norm;
+    $('line').onchange = () => { S.line = $('line').checked; applyLines(); };
+    $('norm').onchange = () => { S.norm = $('norm').checked; fit(); };
+    $('anim').onchange = () => { S.anim = $('anim').value; applyAnim(); };
+    $('play').onclick = () => { S.play = !S.play; $('play').textContent = S.play ? '暫停' : '播放'; };
+    $('play').textContent = S.play ? '暫停' : '播放';
+    $('fold').onclick = () => { $('ui').classList.toggle('fold'); $('fold').textContent = $('ui').classList.contains('fold') ? '+' : '−'; };
+    if (q.get('ui') === '0') $('ui').classList.add('fold');
+    // 拖曳轉模型
+    let drag = null; renderer.domElement.addEventListener('pointerdown', e => { drag = e.clientX; });
+    addEventListener('pointerup', () => { drag = null; });
+    addEventListener('pointermove', e => { if (drag === null) return; S.yaw += (e.clientX - drag) * 0.01; drag = e.clientX; slots.forEach(s => { if (s.root) s.root.rotation.y = S.yaw; }); });
+    addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); });
+
+    // 給審稿圖腳本用（scripts/model-review.js）
+    window.LAB = {
+      set: async (o) => { Object.assign(S, o); if ('left' in o) { slots[0].file = o.left; await fill(0); } if ('right' in o) { slots[1].file = o.right; await fill(1); }
+        if ('yaw' in o) slots.forEach(s => { if (s.root) s.root.rotation.y = S.yaw; }); if ('anim' in o || 't' in o) applyAnim(); applyLines(); fit(); draw(); return true; },
+      budget: () => slots.map(s => s.root ? { file: s.file, height: s.h, ...budget(s.g) } : null),
+      clips: () => slots.map(s => (s.clips || []).map(c => [c.name, c.duration])),
+    };
+    $('msg').hidden = true; $('ui').hidden = false; viewUI();
+    await fill(0); await fill(1); window.LAB.ready = true; requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -22,7 +22,7 @@ const NW = (() => {
 
   // ME：自己操控的標準人物（有標準人物時預設操控它，按「角色」可以換回機器人騎士）
   const ME = STD && TW && TW.me ? { c: TW.me, x: TW.me.H.position.x + (Math.random() - 0.5) * 3, z: TW.me.H.position.z + (Math.random() - 0.5) * 3, face: 0 } : null;   // 進場位置錯開一點，多人同時進來才不會疊在一起
-  const S = { ctrl: ME ? 'me' : 'robot', x: 0, z: 0, face: 0, mv: 0, ph: 0, form: 'carry', cw: 1, gt: -1, time: 0, zoom: 0, quality: 1, lines: true, jx: 0, jy: 0, keys: {}, camT: new V3(0, 3.6, 3.2), gn: 0, rp: null };
+  const S = { vw: 0, ctrl: ME ? 'me' : 'robot', x: 0, z: 0, face: 0, mv: 0, ph: 0, form: 'carry', cw: 1, gt: -1, time: 0, zoom: 0, quality: 1, lines: true, jx: 0, jy: 0, keys: {}, camT: new V3(0, 3.6, 3.2), gn: 0, rp: null };
   const CLS = ['', 'rider', 'summoner', 'skater'], CLS_NAME = { '': '一般', rider: '機器人騎士', summoner: '召喚師', skater: '陵媒' };
   // 召喚師的召喚物：一隻飄在旁邊的小外星人，跟著主人走（每個人的畫面各自算，不用同步）
   const SPIRITS = new Map(), TAG_UP = (c) => (c.look.cls === 'skater' ? 0.75 : c.look.cls === 'summoner' ? 0.45 : 0);   // 頭上有大拉翅或觸角，名字紙條要再高一點
@@ -103,7 +103,7 @@ const NW = (() => {
   const previewPet = (look, canvas) => PETVIEW.show(canvas, look);
   const FORMS = ['carry', 'float', 'front'], FORM_NAME = { carry: '單手捧著', float: '漂浮操控', front: '走在前面' };
   const CAM = [{ dist: 47, hgt: 17 }, { dist: 30, hgt: 10.5 }], CAM_ME = CAM, ANG0 = 0.62, LOB_TURN = 0.7;   // ANG0：鏡頭平常的方向；大廳只有北牆和西牆，鏡頭左右各只能轉 LOB_TURN（約 40 度），不然會被牆擋住
-  S.ang = S.angT = ANG0;
+  S.ang = S.angT = ANG0; const VLOOK = new V3();
   const clampAng = () => { if (S.lob) S.angT = Math.max(ANG0 - LOB_TURN, Math.min(ANG0 + LOB_TURN, S.angT)); };
   // 多人：別的玩家的標準人物，還有頭上的名字紙條和聊天泡泡（用網頁元素疊在畫面上，字才清楚）
   const OTH = new Map(), LAB = document.createElement('div'); LAB.id = 'nw-labels'; document.body.appendChild(LAB);
@@ -206,7 +206,7 @@ const NW = (() => {
       part(g, new THREE.BoxGeometry(0.95, 0.1, 0.1), '#a8693f', { pos: [0.38, 3.15, 0], line: 0.02 });
       part(g, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4), INK, { pos: [0.72, 2.97, 0], noLine: true, shadow: false });
       part(g, sph(0.27, 14, 10), '#ffe9a8', { pos: [0.72, 2.6, 0], scale: [1, 1.15, 1], line: 0.024, shadow: false, mat: basic('#ffe9a8') });
-      [2.86, 2.34].forEach(y => part(g, new THREE.CylinderGeometry(0.15, 0.15, 0.07, 10), '#d9604a', { pos: [0.72, y, 0], noLine: true, shadow: false }));
+      [2.86, 2.34].forEach(y => part(g, new THREE.CylinderGeometry(0.15, 0.15, 0.07, 10), '#d9604a', { pos: [0.72, y, 0], noLine: true, shadow: false })); nightGlow(g, [0.72, 2.6, 0], 3.2);
       ROUNDS.push({ x, z, r: 0.2 }); };
     lamp(-11, 2.9, 2.2); lamp(3, -2.9, -1.0); lamp(17, 2.9, 2.2);
     // 路牌：紙條風的木牌，字是畫上去的
@@ -228,14 +228,16 @@ const NW = (() => {
     G.userData = { SEATS };
     return G;
   })() : null;
+  // 天色和看夕陽的小山丘（56-sky.js）：要在下面記「前院有哪些東西」之前蓋好，進大廳時才會一起藏起來
+  const HILL = TW && LOBBY ? makeHill(WALLS, ROUNDS) : null, SKY3 = makeSky();
   // 動作：坐下、揮手、跑步；一動就站起來
   const ACT = { pose: null, run: false, until: 0 }, POSE_ID = { sit: 1, wave: 2 }, POSE_OF = [null, 'sit', 'wave'];
   // 大廳（室內）：牆和家具的碰撞、可以坐的位子接進來；地板有高低（作戰角高一階）
-  const FY = LOBBY ? LOBBY.floorY : () => 0, inLob = (z) => !!LOBBY && LOBBY.isIn(z);
+  const FY0 = LOBBY ? LOBBY.floorY : () => 0, FY = HILL ? (x, z) => FY0(x, z) + HILL.h(x, z) : FY0, inLob = (z) => !!LOBBY && LOBBY.isIn(z);
   if (LOBBY) { WALLS.push(...LOBBY.walls); ROUNDS.push(...LOBBY.rounds); }
   const LIMX = (x, z0) => (inLob(z0) ? Math.max(LOBBY.min[0], Math.min(LOBBY.max[0], x)) : Math.max(-70, Math.min(70, x)));
   const LIMZ = (z, z0) => (inLob(z0) ? Math.max(LOBBY.min[1], Math.min(LOBBY.max[1], z)) : Math.max(-36, Math.min(186, z)));   // 前院往北走不到大廳那一塊，要從門進去
-  const SEATS = (DETAIL ? DETAIL.userData.SEATS : []).concat(LOBBY ? LOBBY.seats : []), JUKE = LOBBY ? LOBBY.JUKE : null;
+  const SEATS = (DETAIL ? DETAIL.userData.SEATS : []).concat(HILL ? HILL.SEATS : [], LOBBY ? LOBBY.seats : []), JUKE = LOBBY ? LOBBY.JUKE : null;
   const sitY = (x, z) => { for (const s of SEATS) if (Math.hypot(x - s.x, z - s.z) < 0.5) return s.h ?? 0.2; return -0.3; };   // 坐椅子或坐地上，屁股的高度不一樣
   // 可以互動的東西：靠近會在上面冒出一張小紙條，點紙條或按 E
   const YARD_DOOR = { x: -11.8, z: -1.6, f: 0.5 };
@@ -425,6 +427,11 @@ const NW = (() => {
     if (S.ctrl === 'me') S.camT.lerp(bp0.set(ME.x, 1.3 + FY(ME.x, ME.z), ME.z), Math.min(1, dt * 5));   // 騎士的鏡頭看整台機器人
     else S.camT.lerp(bp0.set(S.x - 0.8, 3.6 + shake * 0.07, S.z + 3.2), Math.min(1, dt * 5));
     camera.position.set(S.camT.x + Math.sin(S.ang) * cam.dist * far, cam.hgt * far, S.camT.z + Math.cos(S.ang) * cam.dist * far); camera.lookAt(S.camT);
+    // 坐在山丘的長椅上：鏡頭慢慢降到人的背後，跟著一起看遠方（站起來就回去）
+    { const want = HILL && ME && S.ctrl === 'me' && ACT.pose === 'sit' && !S.lob && HILL.isView(ME.x, ME.z) ? 1 : 0; S.vw += (want - S.vw) * Math.min(1, dt * (want ? 0.9 : 2.2));
+      if (S.vw > 0.002) { const e = S.vw * S.vw * (3 - 2 * S.vw), Bn = HILL.BENCH, f = Bn.f, fx = Math.sin(f), fz = Math.cos(f), y0 = ME.y, cx = Bn.x + fx * 0.2, cz = Bn.z + fz * 0.2,   // 對著長椅中間，兩個人一起坐都拍得到
+        bk = 13 * far, up = 5 + (far - 1) * 2.5;   // 手機直拿：退遠一點，人才不會擋住半個畫面
+        camera.position.lerp(bp0.set(cx - fx * bk, y0 + up, cz - fz * bk), e); VLOOK.copy(S.camT).lerp(bp0.set(cx + fx * 40, y0 - 1.6, cz + fz * 40), e); camera.lookAt(VLOOK); } }
     tickOcc(dt);
     if (S.dbgCam) { const d = S.dbgCam; camera.position.set(ME.x + Math.sin(d.ang) * d.dist, d.hgt, ME.z + Math.cos(d.ang) * d.dist); camera.lookAt(ME.x, d.look ?? 1.1, ME.z); }   // 測試截圖用的近鏡頭
     camera.updateMatrixWorld(); if (!NEAR) nearIt = null;
@@ -432,7 +439,8 @@ const NW = (() => {
       HINT.style.transform = 'translate(' + ((PV.x * 0.5 + 0.5) * W).toFixed(1) + 'px,' + ((-PV.y * 0.5 + 0.5) * H).toFixed(1) + 'px) translate(-50%,-100%)'; } else HINT.hidden = true;
     placeNpcs();
     if (MYTAG) placeTag(MYTAG, ME.x, ME.z, ME.y + TAG_UP(ME.c));
-    { const fx = S.ctrl === 'me' ? ME.x : S.x, fz = S.ctrl === 'me' ? ME.z : S.z; sun.position.set(fx - 12, 22, fz + 18); sun.target.position.set(fx, 0, fz); }
+    { const fx = S.ctrl === 'me' ? ME.x : S.x, fz = S.ctrl === 'me' ? ME.z : S.z; SKY3.tick(dt, camera, S.lob, S.vw); const L = SKY3.light; sun.position.set(fx + L.x * 31, L.y * 31, fz + L.z * 31); sun.target.position.set(fx, 0, fz);
+      if (HILL) { let n = 0; const B = HILL.BENCH, near = (x, z) => Math.hypot(x - B.x, z - B.z) < 1.4; if (ME && S.ctrl === 'me' && ACT.pose === 'sit' && near(ME.x, ME.z)) n++; OTH.forEach(o => { if (POSE_OF[o.p] === 'sit' && near(o.x, o.z)) n++; }); HILL.tick(dt, n, SKY3.cur); } }
     // --- 念力：海浪狀的光帶 ---
     scene.updateMatrixWorld(true);
     const hp = WK.hand.getWorldPosition(new V3()), hh = A.heart.getWorldPosition(new V3()).add(new V3(0, 0, 0.7).applyAxisAngle(new V3(0, 1, 0), S.face)), mid = new V3();
@@ -463,7 +471,7 @@ const NW = (() => {
       if (far > 12) { o.x = o.tx; o.z = o.tz; } else { o.x += dx * k; o.z += dz * k; }
       let df = o.tf - o.f; df = Math.atan2(Math.sin(df), Math.cos(df)); o.f += df * k;
       if (ME) STD.far(o.c, Math.hypot(o.x - ME.x, o.z - ME.z) > (o.c.far ? 16 : 18));
-      CULL_S.center.set(o.x, 1.3, o.z); o.c.H.visible = inLob(o.z) === S.lob && CULL_F.intersectsSphere(CULL_S);   // 畫面外的人整個不畫（人物的網格關掉了自動剔除，要自己來）
+      CULL_S.center.set(o.x, 1.3 + (o.y || 0), o.z); o.c.H.visible = inLob(o.z) === S.lob && CULL_F.intersectsSphere(CULL_S);   // 畫面外的人整個不畫（人物的網格關掉了自動剔除，要自己來）
       o.c.H.position.set(o.x, o.y, o.z); o.c.H.rotation.y = o.f; STD.tick(o.c, dt, o.mv || far > 0.08 ? 1 : 0, o.mv === 2 ? 2.1 : 1.6, ps); tagOf(o); });
     if (STD) { if (ME) tickSpirit(ME.c, dt); OTH.forEach(o => tickSpirit(o.c, dt)); }
     if (MENTOR && S.lob) STD.tick(MENTOR, dt, 0, 1, 'sit');
@@ -537,6 +545,7 @@ const NW = (() => {
     gear: (equip) => { if (ME && GEAR3) GEAR3.apply(ME.c, equip); }, gearIds: () => (GEAR3 ? GEAR3.ids() : []), gearOn: () => (ME && ME.c.gearKey) || ',,,',
     debugCam: (o) => { S.dbgCam = o || null; }, debugFace: (f) => { if (ME) ME.face = f; },
     debugScreen: (x, y, z) => { PV.set(x, FY(x, z) + y, z).project(camera); return { x: (PV.x * 0.5 + 0.5) * W, y: (-PV.y * 0.5 + 0.5) * H }; },   // 測試腳本用：世界上的一點在畫面的哪裡
+    sky: (t) => SKY3.force(t), skyInfo: () => SKY3.info(), hill: () => (HILL ? { ...HILL.info(), view: S.vw } : null),
     debugPlace: (x, z) => { if (ME && S.ctrl === 'me') { ME.x = x; ME.z = z; S.goal = null; } },   // 測試腳本用：把人直接放到某個位置
     onStats: (fn) => { onStats = fn; },
     // 大廳第二、三期：花園的狀態、寵物、可以互動的點（測試腳本用 spots 找位置）

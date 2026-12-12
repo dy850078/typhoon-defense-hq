@@ -32,7 +32,7 @@
     <div id="ui-top"><span>模型展示間</span><button id="fold" title="收起">−</button></div>
     <div class="row" id="views"></div>
     <div class="row">
-      <label><input type="checkbox" id="line" checked> 外框</label>
+      <label><input type="checkbox" id="line" checked> 黑色外框（1/3 粗）</label>
       <label><input type="checkbox" id="norm" checked> 遊戲裡的大小</label>
       <select id="anim"></select><button id="play">暫停</button>
     </div>
@@ -80,15 +80,14 @@
       if (!s.file) { draw(); return; }
       const gl = await load(s.file); if (!gl) { say('讀不到 ' + s.file); return; }
       const g = SkeletonUtils.clone(gl.scene), root = new THREE.Group(); root.add(g); scene.add(root);
-      s.root = root; s.g = g; s.look = styleModel(g, { line: S.line }); s.clips = gl.animations;
+      s.root = root; s.g = g; s.look = styleModel(g, { line: S.line, lineColor: '#' + (q.get('lc') || '1a1410'), lineW: +(q.get('lw') || 0.27) }); /* ZS 2026-12-12：外框＝黑色、原本 1/3 粗，或不要外框；lc=顏色 lw=粗細倍數 */ s.clips = gl.animations;
       s.mixer = new THREE.AnimationMixer(g); s.acts = {}; gl.animations.forEach(a => { s.acts[a.name] = s.mixer.clipAction(a); });
       // 零件：同一類（Hair_、Top_…）一次顯示一個，其他是開關
-      s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') ? o.name.split('_')[0] + '_' : o.name; (s.parts[k] = s.parts[k] || []).push(o); } });
+      s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') && !/^Acc_/.test(o.name) ? o.name.split('_')[0] + '_' : o.name; /* 配件（Acc_）可以同時戴好幾個，各自一個開關 */ (s.parts[k] = s.parts[k] || []).push(o); } });
       const want = (q.get('parts' + i) || '').split(',').filter(Boolean);
       for (const k in s.parts) { const list = s.parts[k];
         if (list.length > 1) { const pick = want.length ? list.find(o => want.includes(o.name)) : (list.find(o => /Hair_bowl|Top_tee|Face_smile/.test(o.name)) || list[0]); list.forEach(o => { o.visible = o === pick; }); }
-        else if (want.length && k !== 'Body') list[0].visible = want.includes(list[0].name) || !/Glasses|Acc_/.test(k); }
-      if (!want.length) for (const k in s.parts) if (/^Acc_$/.test(k)) s.parts[k].forEach(o => { o.visible = false; });
+        else if (k !== 'Body') list[0].visible = want.length ? (want.includes(list[0].name) || !/Glasses|Acc_/.test(k)) : !/^Acc_(antenna|liangbatou|skates)$/.test(k); }
       fit(); slotUI(i); animUI(); applyAnim(); applyLines(); draw();
     }
     function fit() {

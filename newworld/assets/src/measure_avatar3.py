@@ -103,6 +103,9 @@ for y in range(foot_top - 6, y_gnd + 1):
     a, b = r[0]
     spec['foot_rows'].append([z(y), X((a + b) / 2), round((b - a) / 2 * PX, 4), Y(rs[0][0]), Y(rs[-1][1])])
 
+# ---- 腳的側面輪廓：從腳尖到腳跟，每一欄腳背的高度（腳踝以上是腿，不算） ----
+cols = np.where(S[y_gnd - 45:y_gnd + 1].any(0))[0]
+spec['foot_side'] = [[Y(x), z(int(np.argmax(S[y_gnd - 45:y_gnd + 1, x])) + y_gnd - 45)] for x in range(cols.min(), cols.max() + 1)]
 # ---- 手臂（圖的右邊那隻＝角色左手）：從跟身體分開那列往下，每列的中心和半寬 ----
 for y in range(arm_free, crotch + 30):
     r = [rr for rr in runs(F[y]) if rr[0] > cxF + 28]

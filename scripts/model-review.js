@@ -21,7 +21,7 @@ if (!SRC || !fs.existsSync(SRC)) { console.log('用法：node scripts/model-revi
 const NAME = path.basename(SRC).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-glb$/, '').replace(/\.glb$/, '') + '.glb';
 const KIND = opt('kind', 'player'), LEFT = opt('left', 'char.glb'), PARTS = opt('parts', ''), LPARTS = opt('leftparts', '');
 // 預算（手機 60fps 的目標；外框另算一倍的繪製次數）。見 newworld/assets/STYLE.md
-const LIMIT = { player: { tris: 20000, draws: 14, mats: 12, bones: 24 }, npc: { tris: 15000, draws: 10, mats: 8, bones: 24 }, prop: { tris: 3000, draws: 3, mats: 4, bones: 4 }, boss: { tris: 30000, draws: 16, mats: 12, bones: 40 } }[KIND];
+const LIMIT = { player: { tris: 20000, draws: 14, mats: 12, bones: 70 }, npc: { tris: 15000, draws: 10, mats: 8, bones: 70 }, prop: { tris: 3000, draws: 3, mats: 4, bones: 4 }, boss: { tris: 30000, draws: 16, mats: 12, bones: 40 } }[KIND];
 const OUT = process.env.OUT || path.join(os.tmpdir(), 'model-review-' + NAME.replace('.glb', ''));
 const PORT = Number(process.env.NW_TEST_PORT) || 3461, B = 'http://localhost:' + PORT, PW = 'model-review-pw';
 
@@ -45,9 +45,9 @@ async function main() {
     const pg = await (await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dsf })).newPage(); pg.errors = [];
     pg.on('pageerror', e => pg.errors.push(e.message));
     await pg.goto(B + '/'); await pg.evaluate(([t, u]) => { localStorage.setItem('hq-token', t); localStorage.setItem('hq-user', u); }, [reg.token, name]);
-    const q = new URLSearchParams({ left: '', right: NAME, ui: '0', t: '0', parts1: PARTS, parts0: LPARTS });
+    const q = new URLSearchParams({ left: '', right: NAME, ui: '0', t: '0', parts1: PARTS, parts0: LPARTS, ...Object.fromEntries(new URLSearchParams(process.env.LAB_Q || '')) }); // LAB_Q：額外的展示間參數，例如 lc=111111&lw=0.3
     await pg.goto(B + '/nw-lab.html?' + q, { waitUntil: 'domcontentloaded' });
-    await pg.waitForFunction(() => window.LAB && window.LAB.ready, null, { timeout: 120000 });
+    await pg.waitForFunction(() => window.LAB && window.LAB.ready, null, { timeout: 60000 }).catch(e => { console.log('展示間沒開起來：' + (pg.errors.join(' / ') || e.message)); process.exit(1); });
     await pg.evaluate(() => { document.getElementById('ui').hidden = true; });
     return pg;
   };

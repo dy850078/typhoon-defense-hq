@@ -80,7 +80,7 @@
       if (!s.file) { draw(); return; }
       const gl = await load(s.file); if (!gl) { say('讀不到 ' + s.file); return; }
       const g = SkeletonUtils.clone(gl.scene), root = new THREE.Group(); root.add(g); scene.add(root);
-      s.root = root; s.g = g; s.look = styleModel(g, { line: S.line }); s.clips = gl.animations;
+      s.root = root; s.g = g; s.look = styleModel(g, { line: S.line, lineColor: q.get('lc') ? '#' + q.get('lc') : undefined, lineW: q.get('lw') ? +q.get('lw') : undefined }); /* lc=外框顏色 lw=粗細倍數 */ s.clips = gl.animations;
       s.mixer = new THREE.AnimationMixer(g); s.acts = {}; gl.animations.forEach(a => { s.acts[a.name] = s.mixer.clipAction(a); });
       // 零件：同一類（Hair_、Top_…）一次顯示一個，其他是開關
       s.parts = {}; g.traverse(o => { if (PART.test(o.name) && !(o.parent && PART.test(o.parent.name))) { const k = o.name.includes('_') && !/^Acc_/.test(o.name) ? o.name.split('_')[0] + '_' : o.name; /* 配件（Acc_）可以同時戴好幾個，各自一個開關 */ (s.parts[k] = s.parts[k] || []).push(o); } });

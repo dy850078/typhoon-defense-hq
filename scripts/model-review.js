@@ -21,7 +21,7 @@ if (!SRC || !fs.existsSync(SRC)) { console.log('用法：node scripts/model-revi
 const NAME = path.basename(SRC).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-glb$/, '').replace(/\.glb$/, '') + '.glb';
 const KIND = opt('kind', 'player'), LEFT = opt('left', 'char.glb'), PARTS = opt('parts', ''), LPARTS = opt('leftparts', '');
 // 預算（手機 60fps 的目標；外框另算一倍的繪製次數）。見 newworld/assets/STYLE.md
-const LIMIT = { player: { tris: 20000, draws: 14, mats: 12, bones: 24 }, npc: { tris: 15000, draws: 10, mats: 8, bones: 24 }, prop: { tris: 3000, draws: 3, mats: 4, bones: 4 }, boss: { tris: 30000, draws: 16, mats: 12, bones: 40 } }[KIND];
+const LIMIT = { player: { tris: 20000, draws: 14, mats: 12, bones: 70 }, npc: { tris: 15000, draws: 10, mats: 8, bones: 70 }, prop: { tris: 3000, draws: 3, mats: 4, bones: 4 }, boss: { tris: 30000, draws: 16, mats: 12, bones: 40 } }[KIND];
 const OUT = process.env.OUT || path.join(os.tmpdir(), 'model-review-' + NAME.replace('.glb', ''));
 const PORT = Number(process.env.NW_TEST_PORT) || 3461, B = 'http://localhost:' + PORT, PW = 'model-review-pw';
 

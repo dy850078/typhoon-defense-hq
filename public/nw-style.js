@@ -36,10 +36,24 @@ export function addLights(scene) {
 }
 
 // 外框：同一個網格往外推一點、只畫背面（有骨架的也跟著動）
+// 外框往外推的方向：同一個位置的點用同一個（平均）法線。
+// AI 生成的模型在貼圖接縫處會把點拆開、法線各指各的，直接用會讓外框裂成一塊一塊
+function lineNormals(g) {
+  const p = g.attributes.position, n = g.attributes.normal, out = new Float32Array(p.count * 3);
+  if (!n) return new THREE.BufferAttribute(out, 3);
+  const key = (i) => Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
+  const sum = new Map();
+  for (let i = 0; i < p.count; i++) { const k = key(i), a = sum.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); sum.set(k, a); }
+  for (let i = 0; i < p.count; i++) { const a = sum.get(key(i)), l = Math.hypot(a[0], a[1], a[2]) || 1; out[i * 3] = a[0] / l; out[i * 3 + 1] = a[1] / l; out[i * 3 + 2] = a[2] / l; }
+  return new THREE.BufferAttribute(out, 3);
+}
+
 function addLine(o, w, color) {
-  const om = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
-  om.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * ' + w.toFixed(4) + ';'); };
-  const ol = o.clone(); ol.material = om; ol.castShadow = false; ol.frustumCulled = false;
+  const om = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }); // 外框往後推一點，凹處才不會穿到前面
+  om.onBeforeCompile = (s) => {
+    s.vertexShader = 'attribute vec3 lineNormal;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(lineNormal) * ' + w.toFixed(4) + ';');
+  };
+  const ol = o.clone(); ol.geometry = o.geometry.clone(); ol.geometry.setAttribute('lineNormal', lineNormals(o.geometry)); ol.material = om; ol.castShadow = false; ol.frustumCulled = false;
   if (o.isSkinnedMesh) ol.bind(o.skeleton, o.bindMatrix);
   o.parent.add(ol); o.userData.line = ol; return ol;
 }

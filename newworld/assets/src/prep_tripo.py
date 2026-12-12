@@ -1,6 +1,6 @@
 # Tripo（Mixamo 綁骨）模型 → 遊戲用 glb
 # 用法：python prep_tripo.py <輸入.glb> <輸出.glb> [--tris 20000] [--tex 1024]
-# 做的事：刪掉多餘物件、減面（權重跟 UV 會保留）、貼圖縮小、網格改名 Body、
+# 做的事：刪掉多餘物件、減面（權重會保留）、貼圖重烤、只有一件時網格改名 Body（分件就保留件名）、
 #         加上掛點（mount_*）、用程式做 idle / walk / run 三個 1 秒動作（Mixamo 骨架）
 import bpy, sys, math
 from mathutils import Quaternion, Vector
@@ -14,98 +14,109 @@ TRIS, TEX = opt('--tris', 20000), opt('--tex', 1024)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC, merge_vertices=True)  # 接縫處拆開的點先合起來，減面時貼圖才不會破
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-body = max((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda o: len(o.data.vertices))
+# 有綁在骨架上的網格才留；只有一件時叫 Body，分件（tripo_parts.py 的輸出）就照原本的名字
+meshes = [o for o in bpy.data.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]
 for o in list(bpy.data.objects):
-    if o.type == 'MESH' and o is not body: bpy.data.objects.remove(o)
-body.name = body.data.name = 'Body'
-mat = body.data.materials[0]; mat.name = 'body'
+    if o.type == 'MESH' and o not in meshes: bpy.data.objects.remove(o)
+if len(meshes) == 1:
+    meshes[0].name = meshes[0].data.name = 'Body'
+for o in meshes:
+    for i, m in enumerate(o.data.materials):
+        if m: m.name = o.name.lower() + ('' if i == 0 else str(i))
 
 # ---- 放大到遊戲身高（2.15）：外框粗細是照模型原始單位算的，單位要跟其他模型一樣 ----
 HEIGHT = opt('--height', 2.15)
-zs = [(body.matrix_world @ v.co).z for v in body.data.vertices]
+zs = [(o.matrix_world @ v.co).z for o in meshes for v in o.data.vertices]
 k = HEIGHT / (max(zs) - min(zs))
 for o in bpy.context.selected_objects: o.select_set(False)
 top = arm
 while top.parent: top = top.parent
 top.scale = [x * k for x in top.scale]
 bpy.context.view_layer.update()
-for o in (arm, body):
-    o.select_set(True)
+objs = [arm] + meshes
+mw = {o: o.matrix_world.copy() for o in objs}
+for o in objs: o.parent = None
+for o in objs: o.matrix_world = mw[o]
+for o in objs: o.select_set(True)
 bpy.context.view_layer.objects.active = arm
-mw = {o: o.matrix_world.copy() for o in (arm, body)}
-for o in (arm, body): o.parent = None
-for o in (arm, body): o.matrix_world = mw[o]
-body.parent = arm; body.matrix_parent_inverse = arm.matrix_world.inverted()
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+for o in meshes: o.parent = arm; o.matrix_parent_inverse = arm.matrix_world.inverted()
 for o in list(bpy.data.objects):
     if o.type == 'EMPTY': bpy.data.objects.remove(o)
 print('scale', round(k, 3))
 
-# ---- 清理 + 減面 ----
+# ---- 清理 + 減面（總面數照比例分給每一件）----
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
-bpy.context.view_layer.objects.active = body
-for o in bpy.context.selected_objects: o.select_set(False)
-body.select_set(True)
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.mesh.dissolve_degenerate(threshold=1e-6)
-bpy.ops.object.mode_set(mode='OBJECT')
-t0 = tris(body)
-if t0 > TRIS:
-    d = body.modifiers.new('dec', 'DECIMATE'); d.ratio = TRIS / t0 * 0.995; d.use_collapse_triangulate = True
-    while body.modifiers[0] != d: bpy.ops.object.modifier_move_up(modifier='dec')
-    bpy.ops.object.modifier_apply(modifier='dec')
-print('tris', t0, '->', tris(body))
+def only(o):
+    for x in bpy.context.selected_objects: x.select_set(False)
+    o.select_set(True); bpy.context.view_layer.objects.active = o
+T0 = sum(tris(o) for o in meshes)
+for o in meshes:
+    only(o)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.dissolve_degenerate(threshold=1e-6)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    if T0 > TRIS:
+        d = o.modifiers.new('dec', 'DECIMATE'); d.ratio = TRIS / T0 * 0.995; d.use_collapse_triangulate = True
+        while o.modifiers[0] != d: bpy.ops.object.modifier_move_up(modifier='dec')
+        bpy.ops.object.modifier_apply(modifier='dec')
+print('tris', T0, '->', sum(tris(o) for o in meshes))
 
 # ---- 貼圖重烤 ----
-# Tripo 的 UV 切成幾百塊小碎片，縮小貼圖或遠看（mipmap）時相鄰碎片互相滲色，衣服上會出現亮點。
-# 做法：重新展開成較大塊的 UV，把原貼圖的顏色烤到新的 TEX x TEX 貼圖上（周圍再往外補色）
-def rebake():
-    me = body.data
-    old_uv = me.uv_layers[0]; old_uv.name = 'old'
-    new_uv = me.uv_layers.new(name='UVMap')
-    me.uv_layers.active = new_uv
-    bpy.context.view_layer.objects.active = body
+# Tripo 的 UV 切成很多小碎片，縮小貼圖或遠看（mipmap）時相鄰碎片互相滲色，衣服上會出現亮點。
+# 做法：每一件重新展開成較大塊的 UV，把原本（可能好幾張）貼圖的顏色烤到一張新貼圖、一個材質上
+# 貼圖大小：頭（有臉）用 TEX，其他件 TEX/2，手和鞋 TEX/4（遊戲裡看起來很小）
+def tex_size(name):
+    if len(meshes) == 1 or name in ('Head', 'Body'): return TEX
+    if name.startswith(('Hands', 'Shoes')): return max(128, TEX // 4)
+    return TEX // 2
+def rebake(o):
+    me = o.data; size = tex_size(o.name)
+    me.uv_layers[0].name = 'old'
+    while len(me.uv_layers) > 1: me.uv_layers.remove(me.uv_layers[1])
+    new_uv = me.uv_layers.new(name='UVMap'); me.uv_layers.active = new_uv
+    only(o)
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0.01, area_weight=1.0)
     bpy.ops.uv.pack_islands(margin=0.004, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
-    src_img = next(n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE')
-    dst = bpy.data.images.new('body_color', TEX, TEX)
-    nt = mat.node_tree
-    # 烤的時候：自發光＝原貼圖（用舊 UV），輸出到新貼圖（新 UV）
-    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
-    keep = out.inputs['Surface'].links[0].from_socket if out.inputs['Surface'].links else None
-    uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'old'
-    tsrc = nt.nodes.new('ShaderNodeTexImage'); tsrc.image = src_img
-    em = nt.nodes.new('ShaderNodeEmission')
-    nt.links.new(uvn.outputs['UV'], tsrc.inputs['Vector']); nt.links.new(tsrc.outputs['Color'], em.inputs['Color'])
-    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
-    tdst = nt.nodes.new('ShaderNodeTexImage'); tdst.image = dst
-    for n in nt.nodes: n.select = False
-    tdst.select = True; nt.nodes.active = tdst
+    dst = bpy.data.images.new(o.name.lower() + '_color', size, size)
+    olds = []
+    for m in me.materials:   # 烤的時候：每個材質都改成「自發光＝自己的貼圖（舊 UV）」，輸出到同一張新貼圖
+        nt = m.node_tree; out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+        img = next((n.image for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image), None); olds.append(img)
+        uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'old'
+        em = nt.nodes.new('ShaderNodeEmission')
+        if img:
+            t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
+            nt.links.new(uvn.outputs['UV'], t.inputs['Vector']); nt.links.new(t.outputs['Color'], em.inputs['Color'])
+        nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+        td = nt.nodes.new('ShaderNodeTexImage'); td.image = dst
+        for n in nt.nodes: n.select = False
+        td.select = True; nt.nodes.active = td
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 1
     sc.render.bake.margin = 16; sc.render.bake.margin_type = 'EXTEND'
-    for o in bpy.context.selected_objects: o.select_set(False)
-    body.select_set(True); bpy.context.view_layer.objects.active = body
-    bpy.ops.object.bake(type='EMIT')
-    # 材質接回去：原本的節點改吃新貼圖、新 UV
-    for n in (uvn, tsrc, em): nt.nodes.remove(n)
-    if keep: nt.links.new(keep, out.inputs['Surface'])
-    for n in nt.nodes:
-        if n.type == 'TEX_IMAGE' and n.image == src_img:
-            n.image = dst
-            for l in list(n.inputs['Vector'].links): nt.links.remove(l)
-    nt.nodes.remove(tdst)
+    only(o); bpy.ops.object.bake(type='EMIT')
+    # 換成一個新材質：Principled + 新貼圖（新 UV）
+    nm = bpy.data.materials.new(o.name.lower()); nm.use_nodes = True
+    bsdf = next(n for n in nm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    t = nm.node_tree.nodes.new('ShaderNodeTexImage'); t.image = dst
+    nm.node_tree.links.new(t.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = 1.0
+    me.materials.clear(); me.materials.append(nm)
     me.uv_layers.remove(me.uv_layers['old'])
     dst.pack()
-    bpy.data.images.remove(src_img)
-    print('rebaked', TEX)
+    for img in olds:
+        if img and img.users == 0: bpy.data.images.remove(img)
+    print('rebaked', o.name, size)
 if '--keep-uv' in argv:
     for img in bpy.data.images:
         if img.size[0] > TEX: img.scale(TEX, TEX)
         img.pack()
 else:
-    rebake()
+    for o in meshes: rebake(o)
+    for m in list(bpy.data.materials):
+        if m.users == 0: bpy.data.materials.remove(m)
 
 # ---- 掛點 ----
 MOUNTS = {'mount_head': 'Head', 'mount_face': 'Head', 'mount_back': 'Spine2', 'mount_chest': 'Spine2',

@@ -168,10 +168,11 @@ const NW = (() => {
   // 小路的中心線：P(s) = (-7.5 + 0.479 s, 9 + 0.878 s)，s 從 -20 到 20；n 是路的右手邊
   const WELL = { x: -1.0, z: 1.5, y: 3.3, reach: 1.2 }, GREEK_AT = { x: 1.7, z: 2.6, y: 3.0, f: 0.25 };
   const LAWN = TW && LOBBY ? makePetLawn(WALLS, ROUNDS) : null;   // 寵物草坪（59-petlawn.js）：先蓋好，草和花才會避開
+  const CAMPUS = TW && LOBBY ? makeCampus(WALLS, ROUNDS) : null;   // 夜間部學院的校區（56-campus.js）
   const DETAIL = TW ? (() => {
     const r = rnd(77), PA = [0.479, 0.878], PN = [0.878, -0.479], P = (s, off) => [-7.5 + PA[0] * s + PN[0] * off, 9 + PA[1] * s + PN[1] * off];
     const offPath = (x, z) => { const dx = x + 7.5, dz = z - 9; return Math.abs(dx * PN[0] + dz * PN[1]); };
-    const free = (x, z, m) => !(LAWN && LAWN.has(x, z)) && offPath(x, z) > 2.1 + m && collide(x, z, m).x === x && Math.hypot(x - 7.6, z - 9.5) > 4.5;   // 不要長在路上、屋子和樹裡面、香菇怪腳下
+    const free = (x, z, m) => !(LAWN && LAWN.has(x, z)) && !(CAMPUS && CAMPUS.has(x, z)) && offPath(x, z) > 2.1 + m && collide(x, z, m).x === x && Math.hypot(x - 7.6, z - 9.5) > 4.5;   // 不要長在路上、屋子和樹裡面、香菇怪腳下
     const G = new THREE.Group(); scene.add(G);
     if (LOBBY) { ROUNDS.push({ x: WELL.x, z: WELL.z, r: 2.05 }, { x: GREEK_AT.x, z: GREEK_AT.z, r: 0.45 }); wishWell(WELL.x, WELL.z); }   // 許願池在前院（草和花會避開它）
     const batch = (geo, material, list, shadow) => { const im = new THREE.InstancedMesh(geo, material, list.length), o = new THREE.Object3D(), c = new THREE.Color();
@@ -235,7 +236,7 @@ const NW = (() => {
   if (LOBBY) { WALLS.push(...LOBBY.walls); ROUNDS.push(...LOBBY.rounds); }
   const LIMX = (x, z0) => (inLob(z0) ? Math.max(LOBBY.min[0], Math.min(LOBBY.max[0], x)) : Math.max(-70, Math.min(70, x)));
   const LIMZ = (z, z0) => (inLob(z0) ? Math.max(LOBBY.min[1], Math.min(LOBBY.max[1], z)) : Math.max(-36, Math.min(186, z)));   // 前院往北走不到大廳那一塊，要從門進去
-  const SEATS = (DETAIL ? DETAIL.userData.SEATS : []).concat(LOBBY ? LOBBY.seats : []), JUKE = LOBBY ? LOBBY.JUKE : null;
+  const SEATS = (DETAIL ? DETAIL.userData.SEATS : []).concat(CAMPUS ? CAMPUS.SEATS : [], LOBBY ? LOBBY.seats : []), JUKE = LOBBY ? LOBBY.JUKE : null;
   const sitY = (x, z) => { for (const s of SEATS) if (Math.hypot(x - s.x, z - s.z) < 0.5) return s.h ?? 0.2; return -0.3; };   // 坐椅子或坐地上，屁股的高度不一樣
   // 可以互動的東西：靠近會在上面冒出一張小紙條，點紙條或按 E
   const YARD_DOOR = { x: -11.8, z: -1.6, f: 0.5 };
@@ -425,7 +426,7 @@ const NW = (() => {
     if (S.ctrl === 'me') S.camT.lerp(bp0.set(ME.x, 1.3 + FY(ME.x, ME.z), ME.z), Math.min(1, dt * 5));   // 騎士的鏡頭看整台機器人
     else S.camT.lerp(bp0.set(S.x - 0.8, 3.6 + shake * 0.07, S.z + 3.2), Math.min(1, dt * 5));
     camera.position.set(S.camT.x + Math.sin(S.ang) * cam.dist * far, cam.hgt * far, S.camT.z + Math.cos(S.ang) * cam.dist * far); camera.lookAt(S.camT);
-    tickOcc(dt);
+    tickOcc(dt); if (CAMPUS && !S.lob) CAMPUS.tick(performance.now() / 1000);
     if (S.dbgCam) { const d = S.dbgCam; camera.position.set(ME.x + Math.sin(d.ang) * d.dist, d.hgt, ME.z + Math.cos(d.ang) * d.dist); camera.lookAt(ME.x, d.look ?? 1.1, ME.z); }   // 測試截圖用的近鏡頭
     camera.updateMatrixWorld(); if (!NEAR) nearIt = null;
     if (NEAR && ACT.pose !== 'sit') { PV.set(NEAR.x, NEAR.y, NEAR.z).project(camera); HINT.hidden = false; showHint(NEAR);   // 坐著的時候不顯示紙條（走路就會站起來）

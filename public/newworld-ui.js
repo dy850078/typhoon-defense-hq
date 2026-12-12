@@ -68,6 +68,8 @@
       x.beginPath(); x.moveTo(13.5, 26); x.lineTo(15.5, 28.5); x.lineTo(19, 23.5); CR.stroke(x, r, 2, '#3f8a4f');
       CR.blob(x, 16, 33, 2, 2, r, 0.1, 8); CR.stroke(x, r, 1.6, '#c9562a');
     },
+    // 關掉：兩筆交叉的蠟筆線
+    'btn-x': function (x, r) { CR.line(x, 12, 12, 36, 36, r, 5.5, '#2b2a33', 0.6); CR.line(x, 36, 12, 12, 36, r, 5.5, '#2b2a33', 0.6); },
     'btn-set': function (x, r) {
       for (var i = 0; i < 8; i++) { x.save(); x.translate(24, 24); x.rotate(i * Math.PI / 4); CR.rect(x, -4.2, -20, 8.4, 9, r, 0.4); CR.fill(x, '#8fa2a4', r, null); CR.stroke(x, r, 2); x.restore(); }
       CR.blob(x, 24, 24, 14, 14, r, 0.04, 20); CR.fill(x, '#a9babb', r, [10, 10, 28, 28]); CR.stroke(x, r, 2.3);
@@ -103,6 +105,8 @@
     e.addEventListener('focus', function () { tipShow(e, e.dataset.tip); }); e.addEventListener('blur', function () { if (tipFor === e) tipHide(); });
     return e;
   }
+  // 所有面板共用的「關掉」：一顆小小的手繪叉叉（不寫字）。NW_X(btn, label) 把一顆按鈕變成叉叉
+  root.NW_X = function (b, label) { b.textContent = ''; b.classList.add('nw-x'); b.type = 'button'; b.setAttribute('aria-label', label || '關掉'); b.title = label || '關掉'; var i = el('img'); i.alt = ''; i.src = IC.url('btn-x') || ''; b.appendChild(i); return b; };
   root.NW_TIP = { attach: tipAttach, hide: tipHide,
     info: function (text) { var b = el('button', 'nw-i'); b.type = 'button'; b.setAttribute('aria-label', text); var u = IC.url('btn-info'); if (u) { var i = el('img'); i.alt = ''; i.src = u; b.appendChild(i); } else b.textContent = 'i';
       var was = false;   // 點之前就開著：這一下是收起來。不然點一下會先被 focus 打開、又被 click 關掉
@@ -130,7 +134,7 @@
     function own(P, key) { return function () { var was = !P.hidden; shut(); P.hidden = was; }; }
     $('b-set').onclick = own(SETP, 'set'); $('b-test').onclick = own(TEST, 'test');
     document.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('#cb-me')) { SETP.hidden = true; TEST.hidden = true; } }, true);   // 點等級卡開技能書的時候
-    [].forEach.call(document.querySelectorAll('[data-shut]'), function (b) { b.onclick = function () { shut(); }; });
+    [].forEach.call(document.querySelectorAll('[data-shut]'), function (b) { root.NW_X(b); b.onclick = function () { shut(); }; });
     // 職業鈕上的圖示跟著現在的職業換
     if (NW.combat) setInterval(function () { var v = NW.combat.view(), k = v ? 'nwc-' + (v.spec || v.school || 'sprout') : ''; var i = $('b-cls').firstChild; if (k && i.dataset.k !== k && IC.url(k)) { i.dataset.k = k; i.src = IC.url(k); } }, 1000);   // （戰鬥那邊的 onChange 只能掛一個，已經給技能介面用了，這裡用問的）
 

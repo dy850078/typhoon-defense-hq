@@ -168,7 +168,7 @@
       S.mast.r.hidden = !sc; if (sc) g(S.mast, Math.min(sc.m, C3.GATE.mastery), C3.GATE.mastery);
     }
     function frame() { if (panels) panels.close(); var d = document.getElementById('dress'); if (d) d.hidden = true; if (TIPS) TIPS.hide(); book.innerHTML = ''; book.hidden = false; book.classList.toggle('bk', mode === 'book'); book.dataset.tab = mode;
-      var h = el('h2', '', '角色'), bs = el('span'), x = el('button', 'note', '收起來'); x.onclick = close; bs.appendChild(x); h.appendChild(bs); book.appendChild(h); book.tools = bs;
+      var h = el('h2', '', '角色'), bs = el('span'), x = el('button', 'note', '收起來'); x.onclick = close; if (window.NW_X) NW_X(x); bs.appendChild(x); h.appendChild(bs); book.appendChild(h); book.tools = bs;
       var ch = el('div', 'ch'), sd = el('div', 'ch-side'), main = el('div', 'ch-main'), tabs = el('div', 'ch-tabs'), body = el('div', 'ch-body'); ch.append(sd, main); main.append(tabs, body); book.appendChild(ch);
       var top = el('div', 'ch-who'), badge = icon(clsIcon(me)), who = el('div'), nm = el('b'), cl = el('small'); who.append(nm, cl); top.append(badge, who); sd.appendChild(top);
       var bars = el('div', 'ch-bars'), stats = el('div', 'ch-stats'); sd.append(bars, stats);

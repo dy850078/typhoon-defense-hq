@@ -759,11 +759,23 @@ function startNewworldNet() {
   const nw = io.of('/newworld');
   const COMBAT = NW_COMBAT = require('./nw-combat.js')(nw, { accounts, players: nwPlayers, give: nwGive });   // 練習場的怪、普攻、技能、等級和職業
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+  const NWGAMES = require('./nw-games.js')(nw, { players: nwPlayers, inLobby: (p) => p.z < -40 });   // 大廳電視牆的小遊戲（你畫我猜、金曲猜歌王），房間跟總部的分開
   nw.use((socket, next) => {
     const u = accounts.byToken(socket.handshake.auth && socket.handshake.auth.token);
     if (!canNewworld(u)) return next(new Error('forbidden'));
     socket.data.user = u; next();
   });
+  // ----- 新世界的小樹屋語音：做法跟總部的一樣（伺服器只記誰在哪一間、幫忙轉送連線資訊，聲音是玩家之間直接傳），但房間是另外一份，兩邊不互通 -----
+  // 之後隊伍語音要接進來的話：用 treeEnter(p, t) / treeLeave(p) 把人放進、移出一間屋子就好，連線的部分瀏覽器會自己處理
+  const nwTrees = new Map(); let nwTreeSeq = 0;   // id -> { id, name, owner, ownerName, at, members: [socket id] }
+  const nwTreeList = () => [...nwTrees.values()].map(t => ({ id: t.id, name: t.name, ownerName: t.ownerName, ago: Date.now() - t.at, cap: TREE_CAP,
+    members: t.members.map(id => nwPlayers.get(id)).filter(Boolean).map(q => ({ id: q.id, name: q.name, user: q.user || '', muted: !!q.treeMuted })) }));
+  const nwEmitTrees = () => nw.emit('trees', nwTreeList());
+  const treeLeave = (p) => { const t = p && p.tree && nwTrees.get(p.tree); if (p) p.tree = null; if (!t) return false;
+    t.members = t.members.filter(id => id !== p.id);
+    if (!t.members.length) nwTrees.delete(t.id); else if (t.owner === p.id) { const o = nwPlayers.get(t.members[0]); t.owner = t.members[0]; if (o) t.ownerName = o.name; }
+    return true; };
+  const treeEnter = (p, t) => { treeLeave(p); const peers = t.members.slice(); t.members.push(p.id); p.tree = t.id; p.treeMuted = false; return peers; };
   nw.on('connection', (socket) => {
     const u = socket.data.user, a = sanitizeSave(u.save);
     const p = { id: socket.id, name: a.name || u.username, x: 2.5, z: 14, f: 0, mv: 0, fm: 0, g: 0, p: 0, look: sanitizeLook3d(u.save.look3d), said: 0, tier: 0, user: u.username, gear: nwGearOf(u) };
@@ -776,6 +788,7 @@ function startNewworldNet() {
     socket.emit('garden', garden.state());
     nwLawnChanged();   // 主人上線：牠從床上起來（或繼續在草坪玩）
     COMBAT.join(socket, u, p);
+    NWGAMES.join(socket, p);
     // 壓力測試用的假人：管理員要幾個就放幾個（最多 30），隨機造型、隨機亂走，所有人都看得到
     socket.on('bots', (n) => { if (!u.admin) return; n = Math.round(num(n, 0, 30));
       while (nwBots.length > n) { const b = nwBots.pop(); nwPlayers.delete(b.id); nw.emit('leave', b.id); }
@@ -795,7 +808,38 @@ function startNewworldNet() {
       if (!text || now - p.said < 600) return;
       p.said = now; nw.emit('chat', { id: p.id, name: p.name, text });
     });
-    socket.on('disconnect', () => { COMBAT.leave(p); nwPlayers.delete(p.id); nw.emit('leave', p.id); nwLawnChanged(); });
+    // 小樹屋語音
+    socket.emit('trees', nwTreeList());
+    socket.on('treeList', (ack) => { if (typeof ack === 'function') ack({ trees: nwTreeList() }); });
+    // 蓋一間新的，自己直接住進去
+    socket.on('treeCreate', async (data, ack) => {
+      if (typeof ack !== 'function') return;
+      const ice = await iceServers();   // 先拿好通行證再改狀態（等的時候人可能已經走了）
+      if (!nwPlayers.has(p.id)) return;
+      if (nwTrees.size >= TREE_MAX) return ack({ ok: false, error: `小樹屋已經有 ${TREE_MAX} 間了，先去別人的坐坐吧` });
+      const t = { id: 'n' + (++nwTreeSeq), name: clean(data && data.name, 12) || `${p.name}的小樹屋`, owner: p.id, ownerName: p.name, at: Date.now(), members: [] };
+      nwTrees.set(t.id, t); treeEnter(p, t); nwEmitTrees();
+      ack({ ok: true, id: t.id, peers: [], ice });
+    });
+    // 進別人的：回傳屋裡其他人，由新進來的人負責跟每個人打招呼（送 offer）
+    socket.on('treeJoin', async (id, ack) => {
+      if (typeof ack !== 'function') return;
+      const ice = await iceServers();
+      if (!nwPlayers.has(p.id)) return;
+      const t = nwTrees.get(String(id || ''));
+      if (!t) return ack({ ok: false, error: '這間小樹屋已經拆掉了' });
+      if (p.tree === t.id) return ack({ ok: true, id: t.id, peers: t.members.filter(m => m !== p.id), ice });
+      if (t.members.length >= TREE_CAP) return ack({ ok: false, error: `這間已經擠了 ${TREE_CAP} 個人，換一間吧` });
+      const peers = treeEnter(p, t); nwEmitTrees();
+      ack({ ok: true, id: t.id, peers, ice });
+    });
+    socket.on('treeLeave', () => { if (treeLeave(p)) nwEmitTrees(); });
+    socket.on('treeMute', (m) => { if (!p.tree || p.treeMuted === !!m) return; p.treeMuted = !!m; nwEmitTrees(); });
+    // 瀏覽器回報這 30 秒走中繼的流量（位元組），跟總部算在同一個每月上限裡；一次最多算 50MB，避免亂報
+    socket.on('turnUsage', (n) => { n = Math.floor(Number(n)); if (!p.tree || !TURN_PROVIDER || !(n > 0)) return; addTurnUsage(Math.min(n, 50e6)); });
+    // 轉送 WebRTC 連線資訊，只有同一間小樹屋的人之間可以傳
+    socket.on('rtc', (msg) => { const to = msg && nwPlayers.get(msg.to); if (!p.tree || !to || to.tree !== p.tree || !msg.data || typeof msg.data !== 'object') return; nw.to(to.id).emit('rtc', { from: p.id, data: msg.data }); });
+    socket.on('disconnect', () => { COMBAT.leave(p); NWGAMES.leave(p); if (treeLeave(p)) nwEmitTrees(); nwPlayers.delete(p.id); nw.emit('leave', p.id); nwLawnChanged(); });
   });
   setInterval(() => { nwBots.forEach(b => { const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz);
     if (d < 0.3) { b.mv = 0; if ((b.wait -= 0.1) <= 0) { b.tx = Math.max(-30, Math.min(30, b.x + (Math.random() - 0.5) * 16)); b.tz = Math.max(-6, Math.min(30, b.z + (Math.random() - 0.5) * 16)); b.wait = 1 + Math.random() * 4; } }

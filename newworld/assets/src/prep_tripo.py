@@ -56,10 +56,56 @@ if t0 > TRIS:
     bpy.ops.object.modifier_apply(modifier='dec')
 print('tris', t0, '->', tris(body))
 
-# ---- 貼圖縮小 ----
-for img in bpy.data.images:
-    if img.size[0] > TEX: img.scale(TEX, TEX)
-    img.pack()
+# ---- 貼圖重烤 ----
+# Tripo 的 UV 切成幾百塊小碎片，縮小貼圖或遠看（mipmap）時相鄰碎片互相滲色，衣服上會出現亮點。
+# 做法：重新展開成較大塊的 UV，把原貼圖的顏色烤到新的 TEX x TEX 貼圖上（周圍再往外補色）
+def rebake():
+    me = body.data
+    old_uv = me.uv_layers[0]; old_uv.name = 'old'
+    new_uv = me.uv_layers.new(name='UVMap')
+    me.uv_layers.active = new_uv
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0.01, area_weight=1.0)
+    bpy.ops.uv.pack_islands(margin=0.004, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    src_img = next(n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE')
+    dst = bpy.data.images.new('body_color', TEX, TEX)
+    nt = mat.node_tree
+    # 烤的時候：自發光＝原貼圖（用舊 UV），輸出到新貼圖（新 UV）
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    keep = out.inputs['Surface'].links[0].from_socket if out.inputs['Surface'].links else None
+    uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'old'
+    tsrc = nt.nodes.new('ShaderNodeTexImage'); tsrc.image = src_img
+    em = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(uvn.outputs['UV'], tsrc.inputs['Vector']); nt.links.new(tsrc.outputs['Color'], em.inputs['Color'])
+    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    tdst = nt.nodes.new('ShaderNodeTexImage'); tdst.image = dst
+    for n in nt.nodes: n.select = False
+    tdst.select = True; nt.nodes.active = tdst
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 1
+    sc.render.bake.margin = 16; sc.render.bake.margin_type = 'EXTEND'
+    for o in bpy.context.selected_objects: o.select_set(False)
+    body.select_set(True); bpy.context.view_layer.objects.active = body
+    bpy.ops.object.bake(type='EMIT')
+    # 材質接回去：原本的節點改吃新貼圖、新 UV
+    for n in (uvn, tsrc, em): nt.nodes.remove(n)
+    if keep: nt.links.new(keep, out.inputs['Surface'])
+    for n in nt.nodes:
+        if n.type == 'TEX_IMAGE' and n.image == src_img:
+            n.image = dst
+            for l in list(n.inputs['Vector'].links): nt.links.remove(l)
+    nt.nodes.remove(tdst)
+    me.uv_layers.remove(me.uv_layers['old'])
+    dst.pack()
+    bpy.data.images.remove(src_img)
+    print('rebaked', TEX)
+if '--keep-uv' in argv:
+    for img in bpy.data.images:
+        if img.size[0] > TEX: img.scale(TEX, TEX)
+        img.pack()
+else:
+    rebake()
 
 # ---- 掛點 ----
 MOUNTS = {'mount_head': 'Head', 'mount_face': 'Head', 'mount_back': 'Spine2', 'mount_chest': 'Spine2',
